@@ -228,6 +228,8 @@ body.touch #rareAbilities { left: max(14px, env(safe-area-inset-left)); top: 162
 #touch.twohook .tbtn.big { width: 74px; height: 74px; font-size: 13px; bottom: 34px; }
 #touch.twohook #btnHook2 { right: max(106px, calc(env(safe-area-inset-right) + 80px)); bottom: 34px; width: 74px; height: 74px; font-size: 22px; }
 #touch.twohook #btnHook2 small { font-size: 10px; }
+#touch.twohook #btnRun { right: max(30px, calc(env(safe-area-inset-right) + 4px)); bottom: 122px; width: 56px; height: 56px; }
+@media (max-height: 500px) { #touch.twohook #btnRun { bottom: 92px; width: 52px; height: 52px; } }
 body.touch.twohook .ab.parry { right: max(270px, calc(env(safe-area-inset-right) + 244px)); }
 #touch.twohook #btnJump { right: max(190px, calc(env(safe-area-inset-right) + 164px)); }
 #touch.twohook #btnCancel { bottom: 120px; right: max(118px, calc(env(safe-area-inset-right) + 92px)); width: 54px; height: 54px; }
