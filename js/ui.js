@@ -2,8 +2,29 @@ import { UPGRADES, COSTS, MAX_LEVEL, ABILITIES, abilityKey, PASSIVES, HOOKS, HOO
 
 const $ = (id) => document.getElementById(id);
 
+// DOUBLE GEM HOOK button layout. It ships with the code (not style.css) so a phone that still has an
+// old style.css saved can never show HOOK 2 under the RUN button.
+const GEM_CSS = `
+#btnHook2 { right: max(30px, env(safe-area-inset-right)); bottom: 156px; width: 84px; height: 84px; font-size: 28px; line-height: 1; background: rgba(40,110,255,0.6); border-color: #9fd8ff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#btnHook2 small { font-size: 11px; font-weight: 900; margin-top: 2px; }
+#btnHook2.busy { opacity: 0.45; }
+#hookBar { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: none; }
+#hookBar span { background: rgba(10,30,80,0.7); border: 1.5px solid #6fb8ff; color: #fff; font-weight: 800; font-size: 11px; padding: 2px 7px; border-radius: 7px; }
+/* DOUBLE GEM HOOK on phones: HOOK 1 and HOOK 2 next to each other, both smaller */
+#touch.twohook .tbtn.big { width: 74px; height: 74px; font-size: 13px; bottom: 34px; }
+#touch.twohook #btnHook2 { right: max(106px, calc(env(safe-area-inset-right) + 80px)); bottom: 34px; width: 74px; height: 74px; font-size: 22px; }
+#touch.twohook #btnHook2 small { font-size: 10px; }
+#touch.twohook #btnRun { right: max(30px, calc(env(safe-area-inset-right) + 4px)); bottom: 122px; width: 56px; height: 56px; }
+@media (max-height: 500px) { #touch.twohook #btnRun { bottom: 92px; width: 52px; height: 52px; } }
+body.touch.twohook .ab.parry { right: max(270px, calc(env(safe-area-inset-right) + 244px)); }
+#touch.twohook #btnJump { right: max(190px, calc(env(safe-area-inset-right) + 164px)); }
+#touch.twohook #btnCancel { bottom: 120px; right: max(118px, calc(env(safe-area-inset-right) + 92px)); width: 54px; height: 54px; }
+@media (max-height: 500px) { #touch.twohook .tbtn.big, #touch.twohook #btnHook2 { bottom: 16px; width: 66px; height: 66px; } #touch.twohook #btnHook2 { right: max(98px, calc(env(safe-area-inset-right) + 72px)); } #touch.twohook #btnJump { right: max(174px, calc(env(safe-area-inset-right) + 148px)); bottom: 12px; } #touch.twohook #btnCancel { bottom: 92px; right: max(106px, calc(env(safe-area-inset-right) + 80px)); } }
+#hookBar span.busy { opacity: 0.45; }
+`;
 export class UI {
   constructor(game, isTouch) {
+    { const st = document.createElement('style'); st.id = 'gemHookCss'; st.textContent = GEM_CSS; document.head.appendChild(st); }
     this.g = game; this.touch = isTouch;
     this._hs = -1; this.toastT = 0; this.hmT = 0;
     document.body.classList.toggle('touch', isTouch);

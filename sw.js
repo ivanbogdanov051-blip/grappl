@@ -1,6 +1,6 @@
 // Service worker: makes Sky Grapple installable and playable offline (solo).
 // Game files are fetched network-first so updates show up right away; the cache is the offline fallback.
-const CACHE = 'skygrapple-v17';
+const CACHE = 'skygrapple-v18';
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg',
   'js/main.js', 'js/world.js', 'js/player.js', 'js/enemy.js', 'js/enemytypes.js', 'js/remote.js', 'js/net.js', 'js/input.js',
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      const res = await fetch(req, { cache: 'no-cache' }); // always check for a newer file, never use a stale browser copy
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;
     } catch (err) {
