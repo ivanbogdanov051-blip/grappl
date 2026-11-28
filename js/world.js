@@ -856,7 +856,7 @@ export class World {
     this._near = [];
     this._rc = [];
     this._hit = { point: new THREE.Vector3(), dist: 0, kind: 0 };
-    this.holes = []; this.placed = []; this.placedGrps = new Map(); this.holeT = 0;
+    this.holes = []; this.placed = []; this.placedGrps = new Map(); this.extra = []; // extra: solid boxes of the sky arena (Gem Master) this.holeT = 0;
     this.holeGroup = new THREE.Group(); scene.add(this.holeGroup);
     this.placedGroup = new THREE.Group(); scene.add(this.placedGroup);
   }
@@ -903,6 +903,11 @@ export class World {
     for (const I of this.islandsNear(x, z, 0)) {
       const s = I.sample(x, z);
       if (s && s.top <= yMax && (best === null || s.top > best)) best = s.top;
+    }
+    for (const b of this.extra) {
+      if (Math.abs(b.x - x) > b.sx / 2 || Math.abs(b.z - z) > b.sz / 2) continue;
+      const t = b.y + b.sy / 2;
+      if (t <= yMax && (best === null || t > best)) best = t;
     }
     return best;
   }
@@ -975,6 +980,7 @@ export class World {
     }
     // blocks thrown around with the Ground Grabber
     for (const b of this.placed) boxPush(e, b, h, r, wasGround, b.I || e.ground);
+    for (const b of this.extra) boxPush(e, b, h, r, wasGround, e.ground);
   }
 
   solidAt(cands, x, y, z) {
@@ -994,6 +1000,10 @@ export class World {
     for (const b of this.placed) {
       const s = rayBox(o, d, b);
       if (s >= 0 && s < best) { best = s; kind = 3; obj = b; oI = b.I; type = 'placed'; }
+    }
+    for (const b of this.extra) {
+      const s = rayBox(o, d, b);
+      if (s >= 0 && s < best) { best = s; kind = 3; obj = b; oI = null; type = 'arena'; }
     }
     if (!cands.length && !kind) return null;
     let yMin = Infinity, yMax = -Infinity;
@@ -1059,6 +1069,7 @@ export class World {
   canGrab(hit) {
     if (!hit || inSafeZone(hit.point)) return false;
     if (hit.I && hit.I.kind === 'spawn') return false;
+    if (hit.type === 'arena') return false;
     if (hit.type === 'box' && hit.obj.noGrab) return false;
     if (hit.I && hit.I.shop && Math.hypot(hit.point.x - hit.I.shop.x, hit.point.z - hit.I.shop.z) < 7) return false;
     return !!hit.type;
@@ -1273,7 +1284,7 @@ export class World {
         if (t <= yMax && (best === null || t > best)) best = t;
       }
     }
-    for (const b of this.placed) {
+    for (const b of [...this.placed, ...this.extra]) {
       if (b === ignore || Math.abs(b.x - x) >= (b.sx / 2 + hx) * 0.9 || Math.abs(b.z - z) >= (b.sz / 2 + hz) * 0.9) continue;
       const t = b.y + b.sy / 2;
       if (t <= yMax && (best === null || t > best)) best = t;
@@ -1521,6 +1532,7 @@ export class World {
           group.add(rot); spinners.push(rot);
         }
         dd._objs = group.children.slice(n0); // hidden if the building gets lifted away
+        if (dd.hidden) for (const ob of dd._objs) ob.visible = false;
       }
     }
     const sgeo = this.structGeometry(islands);

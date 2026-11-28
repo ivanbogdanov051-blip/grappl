@@ -145,6 +145,16 @@ export function makeHookHead(variant = 'normal') {
     const nub = new THREE.Mesh(GG.collar, purpleMat); nub.scale.set(0.6, 1, 0.6); nub.rotation.x = Math.PI / 2; nub.position.z = 0.04; h.add(nub);
     return h;
   }
+  if (variant === 'gem') {
+    // the Gem Master's hook: a blue crystal claw
+    const gemMat = new THREE.MeshStandardMaterial({ color: 0x4a9bff, emissive: 0x1a4aff, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.2 });
+    const core = new THREE.Mesh(GG.fCrystal, gemMat); core.scale.set(0.9, 0.9, 1.8); core.position.z = -0.05; h.add(core);
+    for (let i = 0; i < 4; i++) {
+      const arm = new THREE.Group(); arm.rotation.z = (i / 4) * TAU; h.add(arm);
+      const p = new THREE.Mesh(GG.fCrystal, gemMat); p.scale.set(0.3, 0.3, 1.5); p.position.set(0, 0.06, 0.02); p.rotation.x = -0.8; arm.add(p);
+    }
+    return h;
+  }
   if (variant === 'wind') {
     // a fan of three curved blades around a swirl ring
     const ring = new THREE.Mesh(GG.wTorus, windMat); h.add(ring);

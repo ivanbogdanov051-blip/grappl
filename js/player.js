@@ -80,9 +80,9 @@ export class Player {
     if (kind === 'boomerang' && h.state === HOOK.FLYING) { h.back = true; return; } // call it back early
     if (kind === 'frost' && h.state === HOOK.FLYING && h.kind === 'frost') { this.freezeHook(); return; }
     if (kind === 'warp' && h.state === HOOK.IDLE && this.warpCd > 0) return;
-    const air = !this.onGround && !this.inWater;
-    if (kind === 'warp' && h.state === HOOK.IDLE && air) { this.airWarp(); return; }
-    if (kind === 'wind' && h.state === HOOK.IDLE && air) { this.windDash(); return; }
+    // tap again while the hook is still flying: WIND dashes you toward it, WARP teleports you to it
+    if (kind === 'wind' && h.state === HOOK.FLYING && h.kind === 'wind') { this.windDash(h.pos); return; }
+    if (kind === 'warp' && h.state === HOOK.FLYING && h.kind === 'warp') { this.warpTo(null, h.pos.clone()); return; }
     if (h.state === HOOK.IDLE) {
       const o = _a.copy(g.camera.position);
       const f = this.forward(_f);
@@ -556,7 +556,7 @@ export class Player {
     if (wl > 1) { wx /= wl; wz /= wl; }
     const running = input.run || input.stickMag > 0.92;
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    if (this.runT > 0 && wl < 0.1 && hs > 1) { wx = this.vel.x / hs; wz = this.vel.z / hs; } // RUNNER keeps you going
+    if (this.runT > 0 && wl < 0.1) this.runT = 0; // RUNNER stops as soon as you let go of the keys
     const adr = this.has('adrenaline') && this.hp < s.health * 0.3 ? 1.4 : 1;
     const maxSp = (this.runT > 0 ? Math.max(34, s.speed * 2.2) : (running ? s.speed : 7) * (this.slowT > 0 ? 0.45 : 1) * adr) * (this.held ? 0.8 : 1);
     if (this.onGround) {
@@ -632,12 +632,15 @@ export class Player {
       this.runT -= dt;
       if (Math.random() < dt * 30) { _b.copy(this.pos); _b.y += 0.2; g.particles.burst(_b, 0xffe08a, 2, 3, 0.2); }
     }
-    if (wasAir && this.onGround && preSpeed > 15 && this.has('runner')) {
-      if (this.runT <= 0) { g.ui.toast('🏃 RUNNER!'); g.sfx.zip(); }
-      this.runT = 2;
+    // RUNNER: only after a real jump / flight (not every little hop while sprinting), with a short cooldown
+    if (wasAir && this.onGround && preSpeed > 15 && this.has('runner') && this.airT > 0.45 && !(this.runCd > 0) && wl > 0.1) {
+      g.ui.toast('🏃 RUNNER!'); g.sfx.zip();
+      this.runT = 2; this.runCd = 3.5;
       const k = Math.max(preSpeed, 34) / (preSpeed || 1);
       this.vel.x *= k; this.vel.z *= k;
     }
+    if (this.runCd > 0) this.runCd -= dt;
+    this.airT = this.onGround || this.inWater ? 0 : (this.airT || 0) + dt;
     if (this.angelCd > 0) this.angelCd -= dt;
     this.lgT -= dt;
     if (this.onGround && !this.inWater && this.ground && this.lgT <= 0) { this.lgT = 0.3; (this.lastGround = this.lastGround || new V()).copy(this.pos); }
@@ -718,26 +721,13 @@ export class Player {
     h.bags = []; h.hitSet = null;
     g.sfx.cancel();
   }
-  // WARP HOOK in mid-air: warp straight to where you aim (or 20 m ahead if nothing is there)
-  airWarp() {
-    const g = this.game, h = this.hook, s = this.stats;
-    if (this.warpCd > 0) return;
-    const f = this.forward(_f), o = g.camera.position, R = s.range * 1.15;
-    h.dir.copy(f);
-    const wh = g.world.raycast(o, f, R);
-    const eh = this.safe ? null : g.hitTestEntities(o, f, wh ? wh.dist : R, this.id, false);
-    if (eh) { this.warpTo(eh.ent, null); return; }
-    if (wh) { this.warpTo(null, wh.point.clone()); return; }
-    const pt = o.clone().addScaledVector(f, 20);
-    this.warpTo(null, pt);
-    this.pos.copy(pt); this.pos.y -= this.eyeH; this.climbT = 0;
-  }
-  // WIND HOOK in mid-air: a wind dash where you look
-  windDash() {
+  // WIND HOOK: tap while the hook flies -> a wind dash toward it
+  windDash(toward) {
     const g = this.game;
     if (this.windN <= 0) { g.ui.toast('🌬️ No wind dashes left: land to recharge'); return; }
     this.windN--; this.windT = 0;
-    const f = this.forward(_f);
+    const f = toward ? _f.subVectors(toward, this.eye(_c)).normalize() : this.forward(_f);
+    this.hook.state = HOOK.RETRACT;
     this.vel.set(f.x * 30, Math.max(f.y * 30, 5), f.z * 30);
     this.braking = false; this.slamming = false;
     _a.copy(this.pos); _a.y += 0.8;
@@ -812,7 +802,12 @@ export class Player {
       const wd = wh ? wh.dist : Infinity;
       if (wh) _c.copy(wh.point);
       const eh = this.safe ? null : g.hitTestEntities(h.pos, h.dir, step, this.id, false);
-      if (kind === 'grab' && eh && eh.dist < wd) {
+      // GROUND GRABBER vs the crystals on the spawn pillars (the way to the GEM MASTER)
+      const cr = kind === 'grab' ? g.superBoss.rayCrystal(h.pos, h.dir, step) : null;
+      if (cr && cr.dist < wd && !(eh && eh.dist < cr.dist)) {
+        h.pos.copy(cr.point); h.carry = g.superBoss.takeCrystal(cr.i, h.pos); h.state = HOOK.RETRACT;
+        g.shake(0.25);
+      } else if (kind === 'grab' && eh && eh.dist < wd) {
         // the claw itself whacks people: stun
         const tg = eh.ent;
         h.pos.copy(tg.pos); h.pos.y += 0.7 * (tg.scale || 1);

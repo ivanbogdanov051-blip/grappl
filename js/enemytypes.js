@@ -112,6 +112,17 @@ export const ENEMY_TYPES = {
     hookSpeed: 130, range: 140, cool: [1.8, 3], dmg: 1.6, bumpDmg: 24, bumpK: 2.4,
     w: { pull: 0.55, swap: 0.15, approach: 0.3 }, boss: true, bossKind: 'warden', drop: 'cage', spawn: 0,
   },
+  // SUPER BOSS: only appears in the sky arena (knock all 4 spawn crystals away with the Ground Grabber)
+  gemmaster: {
+    name: 'GEM MASTER', color: 0x2f6bff, scale: 5, hp: 2500, reward: 100, walk: 4.5, run: 10,
+    hookSpeed: 170, range: 160, cool: [0.9, 1.6], dmg: 2.2, bumpDmg: 35, bumpK: 3,
+    w: { pull: 0.55, swap: 0.15, approach: 0.3 }, boss: true, superBoss: true, bossKind: 'gem', spawn: 0,
+  },
+  gemling: {
+    name: 'Gem Monster', color: 0x5ad0ff, scale: 0.9, hp: 70, reward: 20, walk: 6, run: 12,
+    hookSpeed: 280, range: 150, cool: [0.7, 1.4], dmg: 1.2, bumpDmg: 8, bumpK: 1,
+    w: { pull: 0.75, swap: 0.1, approach: 0.15 }, accuracy: 0.6, spawn: 0,
+  },
 };
 export const ENEMY_KEYS = Object.keys(ENEMY_TYPES);
-export const BOSS_KEYS = ENEMY_KEYS.filter((k) => ENEMY_TYPES[k].boss);
+export const BOSS_KEYS = ENEMY_KEYS.filter((k) => ENEMY_TYPES[k].boss && !ENEMY_TYPES[k].superBoss);

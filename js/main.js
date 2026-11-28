@@ -18,6 +18,7 @@ import { Particles } from './particles.js';
 import { makeGun, makeHookHead, Rope, SagRope, ropeSag, makeCharacter, makeTextSprite } from './models.js';
 import { computeStats, COSTS, MAX_LEVEL, ABILITY, ABILITIES, PASSIVE, PASSIVES, HOOKS, HOOK_DEF } from './upgrades.js';
 import { Grab } from './grab.js';
+import { SuperBoss, ARENA } from './superboss.js';
 import { applyTether } from './entity.js';
 import { ENEMY_TYPES, ENEMY_KEYS, BOSS_KEYS } from './enemytypes.js';
 
@@ -86,6 +87,7 @@ class Game {
     this.grass = new Grass(this.scene, this.world, hi, CHUNK);
     this.dust = new Dust(this.scene, hi ? 350 : 160);
     this.grab = new Grab(this);
+    this.superBoss = new SuperBoss(this);
     this.editLog = []; this.editSeen = new Set();
     this.camDip = 0; this.stepT = 0;
     this.strikes = []; this.wells = []; this.missiles = []; this.loot = []; this.zaps = []; this.mines = []; this.spawnQueue = []; this.dots = []; this.bags = []; this.decoys = []; this.warpT = 0; this.timedOps = [];
@@ -1009,6 +1011,19 @@ class Game {
     if (k) this.ui.toast(`⚡ Lightning jumped to ${k} more!`);
     return k;
   }
+  // GEM MASTER: its shots that hit the floor / walls spawn monsters (at most 6 around)
+  gemSummon(e, at) {
+    if (this.time - (e.sumT || -9) < 1.2 || !this.superBoss.inArena(at)) return;
+    const alive = this.enemies.filter((m) => m.arena && !m.dead && m !== e && !this.superBoss.gems.includes(m)).length;
+    if (alive >= 6) return;
+    e.sumT = this.time;
+    const types = ['gemling', 'gemling', 'zipper', 'frost', 'leaper'];
+    const m = new Enemy(this, new THREE.Vector3(at.x, Math.max(at.y, ARENA.y) + 0.6, at.z), types[Math.floor(Math.random() * types.length)]);
+    m.arena = true; m.cool = 1;
+    this.enemies.push(m);
+    _x.copy(m.pos); _x.y += 0.8; this.particles.burst(_x, 0x7af0ff, 24, 8, 0.3);
+    this.sfx.near('buy', at);
+  }
   updateTimedOps(dt) {
     for (let i = this.timedOps.length - 1; i >= 0; i--) {
       const o = this.timedOps[i];
@@ -1187,7 +1202,7 @@ class Game {
     const drop = e.T.drop ? { k: e.T.drop, at: e.pos.y > KILL_Y + 25 ? e.pos.toArray() : null } : null;
     const fell = e.pos.y <= KILL_Y + 25;
     if (la && performance.now() - la.t < 12000) this.reportKill(la.id, la.name, e.name, 'enemy', e.T.reward, drop, e.T.boss && fell ? 5 : 0);
-    if (e.T.boss) {
+    if (e.T.boss && !e.T.superBoss) {
       this.ui.feed(`👑 ${e.name} has fallen!`, 'me');
       if (!fell) {
         // every boss drops 5 gems where it died (anyone can grab them)
@@ -1223,6 +1238,7 @@ class Game {
     for (const e of this.enemies) if (e.pos.distanceTo(p.pos) > (e.T.boss ? 1100 : 750) && !e.dead) { e.dead = true; e.dispose(); }
     this.enemies = this.enemies.filter((e) => !e.dead);
     if (p.dead) return;
+    if (this.superBoss.active()) return; // nothing else spawns during the Gem Master fight
     // boss: roughly every 2-3 minutes, if none is around
     this.bossT = (this.bossT === undefined ? 25 : this.bossT) - 0.8;
     if (this.bossT <= 0) {
@@ -1350,6 +1366,7 @@ class Game {
       this.input.update(dt);
       const vy0 = p.vel.y, air0 = !p.onGround;
       p.update(dt, this.input);
+      this.superBoss.update(dt);
       if (air0 && p.onGround && vy0 < -9 && !p.dead) {
         // landing: the camera dips and dust kicks up
         this.camDip = Math.min(0.5, -vy0 * 0.012);
@@ -2418,7 +2435,9 @@ if (location.search.includes("autotest")) {
           const jump = (k) => { game.equipHook(k, true); reset(); const y0 = p.pos.y; p.vel.y = 9.5; p.onGround = false; let top = y0; for (let i = 0; i < 150; i++) { sim(1 / 60); top = Math.max(top, p.pos.y); } return +(top - y0).toFixed(2); };
           const r = { jumpNormal: jump('normal'), jumpWind: jump('wind') };
           // air dashes
-          reset(); p.vel.set(0, 12, 0); p.onGround = false; sim(0.2); p.yaw = 0.5; p.pitch = 0; const n0 = p.windN; p.shoot(); r.dashSpeed = Math.round(Math.hypot(p.vel.x, p.vel.z)); p.shoot(); p.shoot(); r.charges = [n0, p.windN]; r.hookStayedIdle = p.hook.state === HOOK.IDLE;
+          reset(); p.vel.set(0, 12, 0); p.onGround = false; sim(0.2); p.yaw = 0.5; p.pitch = 0.3; const n0 = p.windN; p.shoot(); sim(1 / 60); const fl = p.hook.state; p.shoot(); r.dashSpeed = Math.round(p.vel.length()); r.hookFlyingWhenTapped = fl === HOOK.FLYING; r.hookRecalled = p.hook.state === HOOK.RETRACT;
+          sim(0.6); p.shoot(); sim(1 / 60); p.shoot(); sim(0.6); p.shoot(); sim(1 / 60); p.shoot(); r.charges = [n0, p.windN];
+          sim(0.6); const idleTap = p.windN; p.hook.state = HOOK.IDLE; p.shoot(); r.idleTapShootsHook = p.hook.state === HOOK.FLYING; p.hook.state = HOOK.IDLE;
           sim(3); r.rechargedOnLanding = p.windN;
           // swap attack on an enemy
           reset(); const e = mk9(clearOff(16), 'grappler'); const ep = e.pos.clone(), pp = p.pos.clone(); const tc = e.pos.clone(); tc.y += 1; aim(tc); p.shoot(); sim(0.4);
@@ -2427,7 +2446,7 @@ if (location.search.includes("autotest")) {
           clr9(); reset(); p.pitch = -0.4; sim(1 / 60); p.shoot(); sim(0.6); r.wallAttach = p.hook.state === HOOK.ATTACHED;
           p.cancel(); sim(0.5);
           // tailwind: 3 charges + gust
-          game.save.passive = { tailwind: true }; reset(); const e2 = mk9(clearOff(4), 'grappler'); p.vel.set(0, 12, 0); p.onGround = false; sim(0.15); p.shoot(); sim(0.05); r.tailwind = { gustDmg: 60 - e2.hp, max: (() => { reset(); return p.windN; })() };
+          game.save.passive = { tailwind: true }; reset(); const e2 = mk9(clearOff(4), 'grappler'); p.vel.set(0, 12, 0); p.onGround = false; sim(0.15); p.pitch = 0.4; p.yaw += Math.PI; sim(1 / 60); p.shoot(); sim(1 / 60); p.shoot(); sim(0.05); r.tailwind = { gustDmg: 60 - e2.hp, max: (() => { reset(); return p.windN; })() };
           game.save.passive = {}; clr9(); return r;
         });
         T10('thunder', () => {
@@ -2441,9 +2460,9 @@ if (location.search.includes("autotest")) {
         });
         T10('airWarp', () => {
           clr9(); game.save.hooks = allHooks; game.equipHook('warp', true); reset();
-          p.vel.set(0, 12, 0); p.onGround = false; sim(0.25); p.pitch = 0.2; const a = p.pos.clone(); p.shoot();
-          const r = { instant: +p.pos.distanceTo(a).toFixed(1), state: p.hook.state, cd: +p.warpCd.toFixed(1) };
-          sim(1.1); game.save.passive = { warpblast: true }; const e = mk9(clearOff(3), 'grappler'); p.vel.set(0, 12, 0); p.onGround = false; sim(0.2); p.pitch = 0.1; p.yaw += Math.PI; p.shoot();
+          p.vel.set(0, 12, 0); p.onGround = false; sim(0.25); p.pitch = 0.5; const a = p.pos.clone(); p.shoot(); sim(0.1); const hp0 = p.hook.pos.clone(); p.shoot();
+          const r = { movedToHook: +p.pos.distanceTo(a).toFixed(1), distFromHookSpot: +Math.hypot(p.pos.x - hp0.x, p.pos.z - hp0.z).toFixed(1), state: p.hook.state, cd: +p.warpCd.toFixed(1) };
+          sim(1.1); game.save.passive = { warpblast: true }; const e = mk9(clearOff(3), 'grappler'); p.vel.set(0, 12, 0); p.onGround = false; sim(0.2); p.pitch = 0.6; p.yaw += Math.PI; sim(1 / 60); p.shoot(); sim(0.05); p.shoot();
           r.warpBlast = { dmg: 60 - e.hp, cd: +p.warpCd.toFixed(1) };
           game.save.passive = {}; clr9(); return r;
         });
@@ -2465,7 +2484,77 @@ if (location.search.includes("autotest")) {
           tc = es[0].pos.clone(); tc.y += 1; aim(tc); p.shoot(); sim(0.3); P.stormHit = es.filter((x) => x.hp < 60).length; P.stormStun = +Math.max(...es.slice(1).map((x) => x.stunT)).toFixed(1); p.cancel(); sim(0.4);
           game.save.passive = {}; clr9(); return P;
         });
+        T10('runner', () => {
+          clr9(); game.save.passive = { runner: true }; reset();
+          const inp = game.input; const keys = { ...inp.keys }; const lk = inp.locked; inp.locked = true;
+          // a tiny hop at speed: no RUNNER
+          p.vel.set(18, 3, 0); p.onGround = false; sim(0.2); const hop = p.runT > 0;
+          // a real jump at speed while holding forward: RUNNER, and letting go stops it
+          reset(); p.yaw = -Math.PI / 2; inp.keys.KeyW = true; p.vel.set(20, 9, 0); p.onGround = false; let got = 0; for (let i = 0; i < 90; i++) { sim(1 / 60); got = Math.max(got, p.runT); }
+          inp.keys.KeyW = false; sim(1 / 30); const stopped = p.runT <= 0; sim(1); const sp = Math.round(Math.hypot(p.vel.x, p.vel.z));
+          inp.keys = keys; inp.locked = lk; game.save.passive = {};
+          return { tinyHopTriggers: hop, realJumpTriggers: got > 0, stopsWhenKeysReleased: stopped, speedAfter1s: sp };
+        });
         T10('icons', () => { const b = document.querySelector('#abilities .ab'); const rr = document.querySelector('#rareAbilities .ab'); return { main: b ? b.offsetWidth : null, rare: rr ? rr.offsetWidth : null }; });
+        game.equipHook('normal', true); game.save.hooks = {}; game.save.passive = {};
+        // ================= round 11: GEM MASTER super boss
+        const r11 = {}; log.round11 = r11;
+        try {
+          const SB = game.superBoss;
+          clr9(); game.save.hooks = { grabber: true }; game.equipHook('grabber', true); game.save.passive = {};
+          const cs = SB.initCrystals();
+          r11.crystals = cs ? cs.length : 0;
+          // knock every crystal off its pillar and throw it away
+          const sp = W9.getData(0, 0).islands.find((I) => I.kind === 'spawn');
+          const took = [];
+          for (let i = 0; i < cs.length; i++) {
+            const c = cs[i].dd;
+            p.dead = false; p.hp = 9999; p.pos.set(sp.x + (c.x - sp.x) * 0.3, W9.spawnTop() + 0.2, sp.z + (c.z - sp.z) * 0.3); p.vel.set(0, 0, 0); sim(0.3);
+            aim(new THREE.Vector3(c.x, c.y, c.z)); p.shoot(); for (let k = 0; k < 90 && !p.held; k++) sim(1 / 60);
+            took.push(!!(p.held && p.held.look === 'crystal'));
+            if (i === 0) r11.hiddenWhileTaken = cs[0].dd.hidden === true;
+            p.pitch = 0.3; p.yaw += Math.PI; sim(1 / 60); p.shoot(); sim(i === cs.length - 1 ? 0.2 : 1.5);
+          }
+          r11.took = took; r11.stateAfter4 = SB.state; r11.crystalStates = cs.map((c) => c.state);
+          r11.thrownCrystalsLeftNoBlocks = !W9.placed.some((b) => b.look === 'crystal');
+          sim(2.6);
+          r11.arena = { state: SB.state, onArena: Math.abs(p.pos.y - ARENA.y) < 1.5 && p.onGround, solids: W9.extra.length };
+          const boss = SB.boss;
+          r11.boss = boss ? { type: boss.type, twoHooks: !!boss.hook2, hp: boss.hp } : null;
+          // can't escape: run / fly outward
+          for (let i = 0; i < 180; i++) { p.vel.x = 30; p.vel.y = i % 30 ? p.vel.y : 15; sim(1 / 60); }
+          r11.confinedX = +(p.pos.x - ARENA.x).toFixed(1);
+          p.pos.set(ARENA.x, ARENA.y - 30, ARENA.z); sim(0.1); r11.fallRescued = p.pos.y > ARENA.y - 5;
+          // let the boss fight for a while
+          p.pos.set(ARENA.x, ARENA.y + 0.5, ARENA.z + 20); p.vel.set(0, 0, 0);
+          const feed0 = document.querySelectorAll('#feed .fi').length;
+          let shots2 = 0, maxMinions = 0;
+          for (let i = 0; i < 60 * 14; i++) { p.hp = 9999; p.stunT = 0; sim(1 / 60); if (boss.hook2.state !== 0) shots2++; maxMinions = Math.max(maxMinions, game.enemies.filter((e) => e.arena && e !== boss).length); }
+          r11.fight = { hook2Used: shots2 > 0, maxMinions, abilitiesUsed: [...document.querySelectorAll('#feed .fi')].map((x) => x.textContent).filter((t) => t.includes('GEM MASTER uses')).slice(-4), bossAlive: !boss.dead, playerDead: p.dead };
+          // direct test: a wall hit spawns a monster
+          const n0 = game.enemies.length; boss.sumT = -99; game.gemSummon(boss, new THREE.Vector3(ARENA.x + 5, ARENA.y, ARENA.z + 5)); r11.wallSummon = game.enemies.length - n0;
+          // kill it -> 10 gem monsters
+          for (const e of game.enemies) if (e.arena && e !== boss) { e.dead = true; e.dispose(); } game.enemies = game.enemies.filter((e) => !e.dead);
+          const c0 = game.save.coins, g0 = game.save.gems || 0;
+          boss.lastAttacker = { id: p.id, name: 'me', t: performance.now() }; boss.applyHit({ mode: 'burn', dmg: 99999, attacker: p.id, aname: 'me' }); sim(0.1);
+          r11.afterBoss = { state: SB.state, gems: SB.gems.length, gemBagDropped: game.bags.some((b) => b.kind === 'gem') };
+          const gl = SB.gems[0]; r11.gemling = gl ? { hookSpeed: gl.T.hookSpeed, type: gl.type } : null;
+          for (const m of SB.gems.slice(0, 9)) { m.lastAttacker = { id: p.id, name: 'me', t: performance.now() }; m.applyHit({ mode: 'burn', dmg: 999, attacker: p.id, aname: 'me' }); }
+          sim(0.1); r11.notYet = SB.state;
+          SB.gems[9].applyHit({ mode: 'burn', dmg: 999, attacker: p.id, aname: 'me' }); sim(0.1);
+          r11.win = { state: SB.state, coinsGained: game.save.coins - c0, gemsGained: (game.save.gems || 0) - g0 };
+          sim(4.3);
+          r11.back = { state: SB.state, nearSpawn: Math.hypot(p.pos.x - SPAWN.x, p.pos.z - SPAWN.z) < 15 && p.pos.y < SPAWN.y + 30, arenaGone: W9.extra.length === 0 && !SB.group };
+          // crystals grow back
+          cs.forEach((c) => { c.t = 0.01; }); sim(0.1); r11.crystalsBack = cs.every((c) => c.state === 'home' && !c.dd.hidden);
+          // losing: die in the arena -> everything disappears, no reward
+          SB.start(); sim(2.6); const c1 = game.save.coins, gm1 = game.save.gems;
+          r11.lose = { started: SB.state, bossThere: !!(SB.boss && !SB.boss.dead) };
+          p.die('test'); sim(0.2);
+          r11.lose.after = { state: SB.state, arenaEnemies: game.enemies.filter((e) => e.arena).length, arenaGone: W9.extra.length === 0, coinsGained: game.save.coins - c1, gems: game.save.gems - gm1 };
+          p.respawn(); sim(0.2);
+          r11.normalBossExcluded = !BOSS_KEYS.includes('gemmaster');
+        } catch (err) { r11.err = 'ERR ' + err.message + ' @' + (err.stack || '').split('\n').slice(1, 3).join(' | '); }
         game.equipHook('normal', true); game.save.hooks = {}; game.save.passive = {};
         // music: render 6 s offline and measure it
         try {

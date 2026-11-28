@@ -40,6 +40,21 @@ export class Enemy {
     this.head.scale.setScalar(2.2 * Math.max(1, s * 0.7));
     this.head.visible = false;
     game.scene.add(this.head);
+    if (T.bossKind === 'gem') {
+      // GEM MASTER: two MASSIVE blue grappling hooks + crystals growing out of its body
+      game.scene.remove(this.head);
+      this.rope.dispose(); game.scene.remove(this.rope.mesh);
+      this.rope = new Rope(0x2a6bff, 0.16); game.scene.add(this.rope.mesh);
+      this.head = makeHookHead('gem'); this.head.scale.setScalar(9); this.head.visible = false; game.scene.add(this.head);
+      this.rope2 = new Rope(0x2a6bff, 0.16); game.scene.add(this.rope2.mesh);
+      this.head2 = makeHookHead('gem'); this.head2.scale.setScalar(9); this.head2.visible = false; game.scene.add(this.head2);
+      this.hook2 = { state: HOOK.IDLE, pos: new V(), dir: new V(), dist: 0, mode: null, anchor: new V(), t: 0, target: null };
+      const gm = new THREE.MeshStandardMaterial({ color: 0x7ad8ff, emissive: 0x1a6aff, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.15 });
+      const og = new THREE.OctahedronGeometry(0.22, 0);
+      for (const [x, y, z, sy, rz] of [[-0.45, 1.55, 0.2, 2.2, 0.3], [0.4, 1.6, -0.1, 2.6, -0.25], [0, 1.7, 0.35, 3, 0], [0.62, 1.1, 0.4, 1.6, -0.9], [-0.65, 1.0, -0.3, 1.5, 0.9]]) {
+        const c = new THREE.Mesh(og, gm); c.position.set(x, y, z); c.scale.set(1, sy, 1); c.rotation.z = rz; this.model.bodyG.add(c);
+      }
+    }
     this.think = Math.random() * 0.5;
     this.cool = 2 + Math.random() * 2;
     this.bumpCool = 0; this.slamCool = 4; this.specialCool = 3 + Math.random() * 3;
@@ -53,7 +68,8 @@ export class Enemy {
   handPos(out) {
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     const s = this.scale;
-    return out.set(this.pos.x + (rx * 0.85 - Math.sin(this.yaw) * 0.6) * s, this.pos.y + 0.6 * s, this.pos.z + (rz * 0.85 - Math.cos(this.yaw) * 0.6) * s);
+    const side = this._h2 ? -0.85 : 0.85; // the Gem Master's second hook comes from its other hand
+    return out.set(this.pos.x + (rx * side - Math.sin(this.yaw) * 0.6) * s, this.pos.y + 0.6 * s, this.pos.z + (rz * side - Math.cos(this.yaw) * 0.6) * s);
   }
   center(out) { return out.set(this.pos.x, this.pos.y + 0.8 * this.scale, this.pos.z); }
   edgeT() {
@@ -90,6 +106,7 @@ export class Enemy {
     wallClimb(this, 9 * Math.max(1, this.scale * 0.7), 13);
     if (this.hitWall && this.onGround && this.moveTarget) this.vel.y = 8.5;
     this.updateHook(dt);
+    if (this.hook2) this.withHook2(() => this.updateHook(dt));
     if (this.pounceT > 0) {
       this.pounceT -= dt;
       if (!this.onGround) this.pounceAir = true;
@@ -120,6 +137,47 @@ export class Enemy {
       this.head.position.copy(h.pos);
       this.head.lookAt(_a);
     } else { this.rope.hide(); this.head.visible = false; }
+    if (this.hook2) {
+      const h2 = this.hook2;
+      if (h2.state !== HOOK.IDLE) {
+        this._h2 = true; this.handPos(_a); this._h2 = false;
+        this.rope2.set(_a, h2.pos); this.head2.visible = true; this.head2.position.copy(h2.pos); this.head2.lookAt(_a);
+      } else { this.rope2.hide(); this.head2.visible = false; }
+    }
+  }
+  // run something with the second hook swapped in as this.hook (the Gem Master has two)
+  withHook2(fn) {
+    const h1 = this.hook; this.hook = this.hook2; this._h2 = true;
+    try { return fn(); } finally { this.hook2 = this.hook; this.hook = h1; this._h2 = false; }
+  }
+  // GEM MASTER: it can use ANY boss's ability
+  gemAbility(tg, d) {
+    const g = this.game, me = this.pos;
+    const opts = ['thunder', 'inferno', 'colossus', 'hive', 'void'];
+    if (d < 22) opts.push('titan', 'frost', 'titan');
+    if (d > 10 && d < 70) opts.push('reaper', 'warden');
+    const k = opts[Math.floor(Math.random() * opts.length)];
+    const names = { titan: 'Titan Slam', thunder: 'Thunder Strike', inferno: 'Meteor Storm', colossus: 'Boulder Volley', hive: 'Summon', void: 'Void Pulse', frost: 'Frost Nova', reaper: 'Shadow Step', warden: 'Stone Cage' };
+    g.ui.feed(`💎 GEM MASTER uses ${names[k]}!`, 'pk');
+    if (k === 'titan') g.bossSlam(this);
+    else if (k === 'thunder') g.enemyLightning(this, tg);
+    else if (k === 'inferno') g.meteorRain(this, tg.pos, 7, 14, true);
+    else if (k === 'colossus') g.bossToss(this, tg, 3);
+    else if (k === 'hive') g.hiveSummon(this, ['gemling', 'zipper', 'frost']);
+    else if (k === 'void') { this.pulseN = 3; this.pulseT = 0; }
+    else if (k === 'frost') g.enemyFrostNova(this, 26);
+    else if (k === 'warden') g.cage(this, tg);
+    else if (k === 'reaper') {
+      _b.subVectors(tg.pos, me).setY(0).normalize();
+      const bx = tg.pos.x + _b.x * 5, bz = tg.pos.z + _b.z * 5;
+      const gy = g.world.groundAt(bx, tg.pos.y + 3, bz);
+      if (gy !== null && Math.abs(gy - tg.pos.y) < 5) {
+        _c.copy(me); _c.y += 2; g.particles.burst(_c, 0x7ad8ff, 30, 9, 0.3);
+        me.set(bx, gy + 0.2, bz); this.vel.set(0, 0, 0); this.yaw = Math.atan2(_b.x, _b.z); this.bumpCool = 0;
+        _c.copy(me); _c.y += 2; g.particles.burst(_c, 0x7ad8ff, 30, 9, 0.3);
+        g.ui.toast('💎 The GEM MASTER is behind you!');
+      }
+    }
   }
 
   move(dt) {
@@ -276,7 +334,8 @@ export class Enemy {
         return;
       }
       const tgIsland = tg.ground || null;
-      const sameIsland = tgIsland && tgIsland === this.ground;
+      const sameIsland = (tgIsland && tgIsland === this.ground) || (this.arena && g.superBoss && g.superBoss.inArena(tg.pos));
+      if (T.bossKind === 'gem' && this.specialCool <= 0) { this.specialCool = 3.2 + Math.random() * 1.5; this.gemAbility(tg, d); return; }
       if (h.state === HOOK.IDLE && this.cool <= 0 && d < this.T.range * 0.95 && vis) {
         const risky = this.edgeT() > 0.72;
         const W = T.w;
@@ -287,6 +346,7 @@ export class Enemy {
         else if (Math.random() < 0.3) mode = W.swap > W.pull ? 'swap' : 'pull';
         if (mode === 'pull' || mode === 'swap' || mode === 'bomb') {
           this.shoot(this.aimAt(tg), mode);
+          if (this.hook2 && this.hook2.state === HOOK.IDLE) this.withHook2(() => this.shoot(this.aimAt(tg), 'pull'));
           this.cool = T.cool[0] + Math.random() * (T.cool[1] - T.cool[0]);
           return;
         }
@@ -415,7 +475,7 @@ export class Enemy {
       else if (wh) {
         h.pos.copy(wh.point);
         if (h.mode === 'travel') { h.state = HOOK.ATTACHED; h.t = 0; h.anchor.copy(wh.point); }
-        else h.state = HOOK.RETRACT;
+        else { h.state = HOOK.RETRACT; if (this.T.bossKind === 'gem') g.gemSummon(this, wh.point); } // GEM MASTER: missed shots spawn monsters
       } else {
         h.pos.addScaledVector(h.dir, step);
         h.dist += step;
@@ -537,5 +597,6 @@ export class Enemy {
     const s = this.game.scene;
     s.remove(this.model.group); s.remove(this.rope.mesh); s.remove(this.head);
     this.model.dispose(); this.rope.dispose();
+    if (this.rope2) { s.remove(this.rope2.mesh); s.remove(this.head2); this.rope2.dispose(); }
   }
 }

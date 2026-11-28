@@ -160,8 +160,8 @@ About 1 in 3 shops is a purple **PASSIVE SHOP** (purple roof, "PASSIVES" sign, p
 | 🪢 **LIGHTROPE HOOK** | 💎 5 + 🪙 3500 | small grey hook, black prongs, thin loose rope | The rope is loose and holds on to anything until you **pull**. Hook a wall and swing like a pendulum. Hook an enemy or a player and they are tied to you: they can't get further away than the rope (a boss is too heavy and drags you instead). Click to pull: you zoom to the wall, or you yank them in and keep them on a short 4.5 m leash. Q lets go. Snipe doesn't work with it. |
 | 🪃 **BOOMERANG HOOK** | 💎 4 + 🪙 2000 | spinning orange-and-white curved blade | Thrown, not fired: it curves out and comes back to you, slicing through every enemy and player in its way (each one hit once, 1.1× hook damage). It scoops up coins and coin or gem bags and brings them back to you. Click to call it back early. It can't grapple you anywhere; Snipe, Swap Shot, Hook Bomb, Super Leap shots and Explosive Hook don't work with it. |
 | ❄️ **FROST HOOK** | 💎 6 + 🪙 3000 | icy blue crystal hook, frosted rope | Grapples like the Standard Hook, but whoever it hits is **frozen** for 2.5 s. Click again while it's still flying and it freezes right there into a 4 × 4 m **ice platform** you can stand on, and you stay hooked to it so you can pull yourself over. You can have 4 platforms at once and each one melts after 30 s. Snipe doesn't work with it. |
-| 🌀 **WARP HOOK** | 💎 8 + 🪙 4500 | purple ring with a glowing cyan portal | No pulling: wherever it lands you **teleport** there instantly and keep your speed. In mid-air a tap warps you instantly to where you aim (20 m ahead if nothing is there). If it hits an enemy or a player, you **swap places** (they're stunned for 1 s; bosses are too heavy, so you land behind them). 1 s recharge. Snipe, Swap Shot and Super Leap shots don't work with it. |
-| 🌬️ **WIND HOOK** | 💎 6 + 🪙 3500 | white-and-teal fan hook | **Low gravity** while you hold it (you jump about twice as high and fall slowly). Tap in mid-air for a **wind dash** where you look (2 charges, refilled on landing or every 1.6 s). Every enemy hit is a **swap attack**: you boost to them and they're flung to where you were. Still grapples walls. |
+| 🌀 **WARP HOOK** | 💎 8 + 🪙 4500 | purple ring with a glowing cyan portal | No pulling: wherever it lands you **teleport** there instantly and keep your speed. Tap again while the hook is still flying and you warp straight to it, even in mid-air. If it hits an enemy or a player, you **swap places** (they're stunned for 1 s; bosses are too heavy, so you land behind them). 1 s recharge. Snipe, Swap Shot and Super Leap shots don't work with it. |
+| 🌬️ **WIND HOOK** | 💎 6 + 🪙 3500 | white-and-teal fan hook | **Low gravity** while you hold it (you jump about twice as high and fall slowly). Shoot, then tap again while the hook is still flying for a **wind dash** toward it (2 charges, refilled on landing or every 1.6 s). Every enemy hit is a **swap attack**: you boost to them and they're flung to where you were. Still grapples walls. |
 | ⚡ **THUNDER HOOK** | 💎 7 + 🪙 4000 | yellow zig-zag bolt, electric-blue prongs | Grapples like the Standard Hook but faster. Whoever it hits is shocked and the lightning **jumps to 3 more enemies** nearby (20 dmg each, short stun). |
 
 Every hook has its own passive in the Passive Shop (it only works while that hook is equipped).
@@ -175,6 +175,15 @@ Islands now have castles (walls, gate, corner towers and a keep), windmills with
 ## Music
 
 A fast (150 BPM), epic soundtrack is generated live in the browser: drums, bass, arpeggios, pads and lead melodies in D minor, about 2.5 minutes per pass through intro, verses, choruses, a breakdown and a build. Each time it loops it writes new melodies, so it doesn't repeat exactly. Set the **Music volume** in the menu or pause menu; **M** mutes all sound.
+
+## 💎 SUPER BOSS: the GEM MASTER
+
+The 4 pillars on the spawn island each carry a glowing crystal. Rip all 4 off with the **GROUND GRABBER** and throw them away (they shatter, and grow back 1 minute later). Once all four are gone you get hurled high into the sky onto a **massive white arena island** with a blue barrier around it. You can't leave until the fight is over.
+
+- **GEM MASTER**: a giant blue crystal cube with **2 massive blue grappling hooks** (2500 HP). Every few seconds it uses **any boss's ability**: Titan Slam, Thunder Strike, Meteor Storm, a Colossus boulder volley, Void Pulse, Frost Nova, Shadow Step, a Warden cage or a summon. When its hooks miss and hit the floor or a wall, a monster appears there (up to 6 at once).
+- When it dies it bursts into **10 GEM MONSTERS** that fire their hooks at very high speed.
+- Beat the Gem Master **and** all 10 Gem Monsters: **10 000 coins + 50 gems**, and you're sent back down to the spawn island.
+- Die and the Gem Master, its monsters and the rewards all disappear.
 
 ## Rare abilities (boss drops)
 

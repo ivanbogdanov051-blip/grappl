@@ -71,6 +71,7 @@ export class Grab {
     this.g.ui.toast(this.g.ui.touch ? `🟨 Got ${what}! The arc shows where it lands · Tap THROW · ✕ sets it down` : `🟨 Got ${what}! The arc shows where it lands · Click to THROW · Q sets it down`);
   }
   clearHeld(p) {
+    for (const c of [p.hook && p.hook.carry, p.held]) if (c && c.crystal !== undefined) this.g.superBoss.crystalThrown(c.crystal);
     if (p.hook && p.hook.carry) { this.dispose(p.hook.carry); p.hook.carry = null; }
     if (p.held) { this.dispose(p.held); p.held = null; }
     this.hidePreview();
@@ -128,6 +129,7 @@ export class Grab {
     const { w, parts } = this.throwShape(p, c);
     const vel = this.throwVel(p, from);
     this.dispose(c); p.held = null; this.hidePreview();
+    if (c.crystal !== undefined) g.superBoss.crystalThrown(c.crystal);
     this.launch({ id: g.sid + '-pc' + counter++, pos: from, vel, w, parts, look: c.look, color: c.color, surf: c.surf, owner: p.id, oname: g.name, remote: false }, true);
     g.sfx.zip(); g.shake(c.parts ? 0.45 : 0.2);
   }
@@ -141,6 +143,7 @@ export class Grab {
     const x = p.pos.x + f.x * dist, z = p.pos.z + f.z * dist;
     const sup = g.world.supportY(x, z, p.pos.y + 2.5, w.sx / 2, w.sz / 2);
     this.dispose(c); p.held = null; this.hidePreview();
+    if (c.crystal !== undefined) g.superBoss.crystalThrown(c.crystal);
     const o = { id: g.sid + '-pc' + counter++, w, parts, look: c.look, color: c.color, surf: c.surf, owner: p.id, oname: g.name, remote: false };
     if (sup === null || p.pos.y - sup > 6 || inSafeZone(p.pos)) {
       this.launch({ ...o, pos: new V(x, p.pos.y + 1.2, z), vel: new V(f.x * 4, 2, f.z * 4) }, true);
@@ -192,6 +195,7 @@ export class Grab {
   }
   settle(pc, x, sup, z) {
     const g = this.g, w = pc.w;
+    if (pc.look === 'crystal') { _a.set(x, sup + 0.5, z); g.particles.burst(_a, 0x7af0ff, 40, 10, 0.4); g.sfx.near('parry', _a); return; } // a spawn crystal shatters
     const y = sup + w.sy / 2;
     if (!pc.remote) {
       const op = { o: 'place', pid: pc.id, x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), sx: +w.sx.toFixed(2), sy: +w.sy.toFixed(2), sz: +w.sz.toFixed(2), look: pc.look, color: pc.color, surf: pc.surf };
