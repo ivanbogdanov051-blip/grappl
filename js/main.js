@@ -29,9 +29,9 @@ addEventListener('unhandledrejection', (e) => window.__errs.push('promise: ' + S
 const TAU = Math.PI * 2;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const SAVE_KEY = 'skygrapple_save_v1';
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3();
-const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder'];
-const ROPE_STYLE = { normal: [0x23262b, 0.03], grab: [0x1a1a1a, 0.055], light: [0xcfd3d8, 0.016], frost: [0x9fe0ff, 0.026], warp: [0x9b6bff, 0.014], wind: [0xc8fff0, 0.018], thunder: [0xffe14a, 0.022] };
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem'];
+const ROPE_STYLE = { normal: [0x23262b, 0.03], grab: [0x1a1a1a, 0.055], light: [0xcfd3d8, 0.016], frost: [0x9fe0ff, 0.026], warp: [0x9b6bff, 0.014], wind: [0xc8fff0, 0.018], thunder: [0xffe14a, 0.022], magma: [0xff5a1a, 0.03], vine: [0x3f8a32, 0.036], magnet: [0xb02020, 0.02], harpoon: [0x8d939a, 0.016], gem: [0x2a6bff, 0.055] };
 
 function loadSave() {
   const def = { name: '', coins: 0, up: {}, abil: {}, quality: isTouch ? 'low' : 'high' };
@@ -168,13 +168,20 @@ class Game {
     this.gun.group.scale.setScalar(0.72);
     this.gunScene.add(this.gun.group);
     this.hookMeshes = {};
-    for (const [k, sc] of [['normal', 2.2], ['grabber', 3.4], ['lightrope', 1.6], ['boomerang', 4.2], ['frost', 2.4], ['warp', 3], ['wind', 2.6], ['thunder', 2.4]]) {
+    for (const [k, sc] of [['normal', 2.2], ['grabber', 3.4], ['lightrope', 1.6], ['boomerang', 4.2], ['frost', 2.4], ['warp', 3], ['wind', 2.6], ['thunder', 2.4], ['magma', 2.6], ['vine', 2.4], ['magnet', 2.8], ['harpoon', 2.6], ['doublegem', 5]]) {
       const m = makeHookHead(k); m.scale.setScalar(sc); m.visible = false;
       this.scene.add(m); this.hookMeshes[k] = m;
     }
     this.hookMesh = this.hookMeshes.normal;
     this.rope = new SagRope(0x23262b, 0.03);
     this.scene.add(this.rope.mesh);
+    // DOUBLE GEM HOOK: a second gun in your left hand + its own rope and hook
+    this.gun2 = makeGun(true);
+    this.gun2.group.scale.setScalar(0.72); this.gun2.setVariant('doublegem'); this.gun2.group.visible = false;
+    this.gunScene.add(this.gun2.group);
+    this.hookMesh2 = makeHookHead('doublegem'); this.hookMesh2.scale.setScalar(5); this.hookMesh2.visible = false; this.scene.add(this.hookMesh2);
+    this.rope2 = new SagRope(0x2a6bff, 0.055); this.scene.add(this.rope2.mesh);
+    this.recoil2 = 0;
   }
   addBeacon() {
     const top = this.world.spawnTop();
@@ -246,6 +253,8 @@ class Game {
     this.swayY = Math.max(-0.04, Math.min(0.04, this.swayY + dy * 0.25));
   }
   shootHook() { if (!this.running || this.shopOpen) return; this.sfx.init(); this.player.shoot(); }
+  // DOUBLE GEM HOOK: the second hand (right-click / 👥). With any other hook right-click still cancels
+  shootHook2() { if (!this.running || this.shopOpen) return; if (this.hookKind() !== 'doublegem') { this.cancelHook(); return; } this.sfx.init(); this.player.shoot2(); }
   cancelHook() { if (!this.running) return; this.player.cancel(); }
   interact() {
     if (!this.running) return;
@@ -294,6 +303,7 @@ class Game {
     const p = this.player;
     if (p.held) this.grab.dropHeld(p);
     if (p.hook.state !== HOOK.IDLE) p.hook.state = HOOK.RETRACT;
+    if (p.hook2.state !== HOOK.IDLE) p.hook2.state = HOOK.RETRACT;
     this.save.hookSel = key; this.persist();
     this.gun.setVariant(key);
     this.ui.hookLabel(key, this.ownedHooks().length);
@@ -308,7 +318,7 @@ class Game {
   }
   buyHook(key) {
     const H = HOOK_DEF[key];
-    if (!H || key === 'normal' || this.save.hooks[key]) return;
+    if (!H || key === 'normal' || this.save.hooks[key] || H.reward) return; // reward hooks can't be bought
     if (this.save.gems < H.gems || this.save.coins < H.cost) return;
     this.save.gems -= H.gems; this.save.coins -= H.cost; this.save.hooks[key] = true;
     this.persist();
@@ -1112,9 +1122,9 @@ class Game {
   }
 
   // muzzle of the first-person gun, expressed in world space
-  muzzleWorld(out) {
-    this.gun.group.updateMatrixWorld();
-    this.gun.muzzle.getWorldPosition(_x);
+  muzzleWorld(out, gun = this.gun) {
+    gun.group.updateMatrixWorld();
+    gun.muzzle.getWorldPosition(_x);
     const L = _x.length();
     _y.copy(_x).project(this.gunCam);
     return out.set(_y.x, _y.y, 0.5).unproject(this.camera).sub(this.camera.position).normalize().multiplyScalar(L).add(this.camera.position);
@@ -1127,10 +1137,13 @@ class Game {
     for (const d of this.decoys) if (d.id === id) return d;
     return this.remotes.get(id) || null;
   }
+  // playersOnly: true = an enemy bot's hook (players + your allies), 'foes' = an ally's hook (enemies only), false = your hook (everyone but your allies)
   hitTestEntities(o, dir, len, exclude, playersOnly) {
     let best = null, bd = len;
+    const foes = playersOnly === 'foes';
     const test = (ent) => {
       if (ent.dead || ent.id === exclude) return;
+      if (ent.ally && playersOnly !== true) return;
       const sc = ent.scale || 1;
       _w.copy(ent.pos); _w.y += 0.7 * sc;
       _v.subVectors(_w, o);
@@ -1140,14 +1153,61 @@ class Game {
       const px = o.x + dir.x * tt - _w.x, py = o.y + dir.y * tt - _w.y, pz = o.z + dir.z * tt - _w.z;
       if (px * px + py * py + pz * pz < 1.32 * sc * sc) { bd = tt; best = ent; }
     };
-    test(this.player);
-    if (!playersOnly) for (const e of this.enemies) test(e);
-    for (const r of this.remotes.values()) if (!playersOnly || r.kind === 'player') test(r);
+    if (!foes) test(this.player);
+    if (!playersOnly || foes) for (const e of this.enemies) test(e);
+    else for (const e of this.enemies) if (e.ally) test(e);
+    for (const r of this.remotes.values()) if (foes ? r.kind === 'enemy' && !(r.T && r.T.ally) : !playersOnly || r.kind === 'player') test(r);
     return best ? { ent: best, dist: bd } : null;
+  }
+  // every entity (except your allies) along a segment: the Harpoon goes straight through them
+  segmentEntities(o, dir, len, exclude, cb) {
+    const test = (ent) => {
+      if (ent.dead || ent.id === exclude || ent.ally) return;
+      const sc = ent.scale || 1;
+      _w.copy(ent.pos); _w.y += 0.7 * sc;
+      _v.subVectors(_w, o);
+      const t = Math.max(0, Math.min(len, _v.dot(dir)));
+      const px = o.x + dir.x * t - _w.x, py = o.y + dir.y * t - _w.y, pz = o.z + dir.z * t - _w.z;
+      if (px * px + py * py + pz * pz < 1.5 * sc * sc) cb(ent);
+    };
+    test(this.player);
+    for (const e of [...this.enemies]) test(e);
+    for (const r of this.remotes.values()) test(r);
+  }
+  // DOUBLE GEM HOOK, hook 2: yellow grapplers that fight for you
+  summonAllies(p, at, tg) {
+    const army = p.has('gemarmy');
+    const n = army ? 3 : 2, cap = army ? 6 : 4;
+    const mine = this.enemies.filter((e) => e.ally && !e.dead);
+    for (let i = 0; i < mine.length + n - cap; i++) mine[i].vanish(); // the oldest ones make room
+    const base = tg ? tg.pos : at;
+    const made = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.random() * 0.5, r = tg ? 3 + (tg.scale || 1) * 0.6 : 1.6;
+      const x = base.x + Math.cos(a) * r, z = base.z + Math.sin(a) * r;
+      const gy = this.world.groundAt(x, base.y + 2.5, z);
+      const pos = new THREE.Vector3(x, gy !== null && Math.abs(gy - base.y) < 6 ? gy + 0.3 : base.y + 0.5, z);
+      const e = new Enemy(this, pos, 'ally');
+      e.life = army ? 45 : 30; e.dmgMul = army ? 2 : 1; e.think = 0.05 + i * 0.1; e.cool = 0.3 + i * 0.3;
+      if (tg && !tg.ally) e.targetId = tg.id;
+      this.enemies.push(e); made.push(e);
+      this.particles.burst(pos.clone().setY(pos.y + 1), 0xffd23a, 26, 7, 0.3); this.particles.burst(pos.clone().setY(pos.y + 1), 0x4a9bff, 14, 5, 0.3);
+    }
+    this.sfx.buy(); this.shake(0.2);
+    this.ui.toast(`👥 ${n} yellow grapplers joined you!`);
+    return made;
   }
   findTarget(e, maxD) {
     let best = null, bd = maxD;
     const p = this.player;
+    if (e.ally) {
+      // your grapplers: the closest enemy that isn't too far from you
+      const near = (x) => !p.dead ? x.pos.distanceTo(p.pos) < 130 : true;
+      for (const x of this.enemies) { if (x.dead || x.ally || !near(x)) continue; const d = x.pos.distanceTo(e.pos); if (d < Math.min(bd, 95)) { bd = d; best = x; } }
+      for (const r of this.remotes.values()) { if (r.kind !== 'enemy' || r.dead || (r.T && r.T.ally) || !near(r)) continue; const d = r.pos.distanceTo(e.pos); if (d < Math.min(bd, 95)) { bd = d; best = r; } }
+      return best;
+    }
+    for (const a of this.enemies) { if (!a.ally || a.dead) continue; const d = a.pos.distanceTo(e.pos) * 1.15; if (d < bd) { bd = d; best = a; } }
     if (!p.dead && !inSafeZone(p.pos) && !(p.cloakT > 0)) { const d = p.pos.distanceTo(e.pos); if (d < bd) { bd = d; best = p; } }
     for (const r of this.remotes.values()) {
       if (r.kind !== 'player' || r.dead || inSafeZone(r.pos)) continue;
@@ -1198,6 +1258,7 @@ class Game {
     else this.ui.feed(`☁️ ${this.name} fell`, 'me');
   }
   onEnemyDeath(e) {
+    if (e.ally) { this.ui.feed('👥 One of your grapplers fell', 'me'); return; }
     const la = e.lastAttacker;
     const drop = e.T.drop ? { k: e.T.drop, at: e.pos.y > KILL_Y + 25 ? e.pos.toArray() : null } : null;
     const fell = e.pos.y <= KILL_Y + 25;
@@ -1254,7 +1315,7 @@ class Game {
         this.ui.feed(`👑 ${BT.name} spotted: ${BT.reward} 🪙 + rare ability`, 'pk');
       }
     }
-    let near = this.enemies.length;
+    let near = this.enemies.filter((e) => !e.ally).length;
     for (const r of this.remotes.values()) if (r.kind === 'enemy' && r.pos.distanceTo(p.pos) < 500) near++;
     if (near >= cap) return;
     const cands = this.world.spawnCandidates(p.pos, 70, 380);
@@ -1449,6 +1510,20 @@ class Game {
     this.swayY *= Math.max(0, 1 - dt * 8);
     g.position.set(0.3 + Math.sin(this.bob) * 0.014 * k + this.swayX, -0.3 - Math.abs(Math.cos(this.bob)) * 0.016 * k + this.swayY, -0.78 + this.recoil * 0.08);
     g.rotation.set(this.recoil * 0.25 + (p.onGround ? 0 : -0.05), 0.04, 0);
+    const two = this.hookKind() === 'doublegem', g2 = this.gun2.group, h2 = p.hook2;
+    this.recoil2 = Math.max(0, this.recoil2 - dt * 6);
+    g2.visible = two;
+    if (two) {
+      g2.position.set(-0.3 - Math.sin(this.bob) * 0.014 * k - this.swayX, -0.3 - Math.abs(Math.cos(this.bob)) * 0.016 * k + this.swayY, -0.78 + this.recoil2 * 0.08);
+      g2.rotation.set(this.recoil2 * 0.25 + (p.onGround ? 0 : -0.05), -0.04, 0);
+    }
+    if (two && h2.state !== HOOK.IDLE && !p.dead) {
+      this.gun2.head.visible = false;
+      this.muzzleWorld(_z, this.gun2);
+      this.hookMesh2.visible = true; this.hookMesh2.position.copy(h2.pos); this.hookMesh2.lookAt(_z);
+      const d2 = _z.distanceTo(h2.pos);
+      this.rope2.set(_z, h2.pos, h2.state === HOOK.FLYING ? d2 * 0.025 : d2 * 0.06);
+    } else { this.gun2.head.visible = true; this.hookMesh2.visible = false; this.rope2.hide(); }
     if (h.state !== HOOK.IDLE && !p.dead) {
       this.gun.head.visible = false;
       this.muzzleWorld(_v);
@@ -1482,7 +1557,7 @@ class Game {
 
   updateHud(dt) {
     const p = this.player, ui = this.ui;
-    ui.setHook(p.hook.state, this.hookKind(), p.held ? (p.held.parts ? 'struct' : true) : false, !p.onGround && !p.inWater, p.windN, p.warpCd > 0);
+    ui.setHook(p.hook.state, this.hookKind(), p.held ? (p.held.parts ? 'struct' : true) : false, !p.onGround && !p.inWater, p.windN, p.warpCd > 0, p.hook2.state !== HOOK.IDLE ? -1 : Math.ceil(p.gem2Cd));
     this.hurtV = Math.max(0, this.hurtV - dt * 1.5);
     ui.hurt(this.hurtV + (p.hp < this.stats.health * 0.3 && !p.dead ? 0.15 + Math.sin(this.time * 5) * 0.08 : 0));
     // crosshair: does the aim hit something in range?
@@ -2556,6 +2631,143 @@ if (location.search.includes("autotest")) {
           r11.normalBossExcluded = !BOSS_KEYS.includes('gemmaster');
         } catch (err) { r11.err = 'ERR ' + err.message + ' @' + (err.stack || '').split('\n').slice(1, 3).join(' | '); }
         game.equipHook('normal', true); game.save.hooks = {}; game.save.passive = {};
+        // ================= round 12: Ground Grabber vs bosses / players, wind dash, 5 new hooks, yellow allies
+        const r12 = {}; log.round12 = r12;
+        const T12 = (name, fn) => { try { r12[name] = fn(); } catch (err) { r12[name] = 'ERR ' + err.message + ' @' + (err.stack || '').split('\n').slice(1, 3).join(' | '); } };
+        const all12 = { grabber: true, lightrope: true, boomerang: true, frost: true, warp: true, wind: true, thunder: true, magma: true, vine: true, magnet: true, harpoon: true };
+        const ctr = (e) => e.pos.clone().setY(e.pos.y + 0.8 * e.scale);
+        T12('defs', () => {
+          game.save.gems = 99; game.save.coins = 99999; game.save.hooks = {}; game.buyHook('doublegem');
+          const bought = !!game.save.hooks.doublegem;
+          game.shopMode = 'hook'; game.ui.renderShop(); const b = document.querySelector('#shopList .hookrow.hk-doublegem button'); const rows = document.querySelectorAll('#shopList .hookrow').length; game.shopMode = 'normal';
+          for (const k of ['magma', 'vine', 'magnet', 'harpoon']) game.buyHook(k);
+          return { hooks: HOOKS.map((H) => H.key).slice(8), rows, everyHookHasPassive: HOOKS.every((H) => PASSIVES.some((P) => P.hook === H.key)), doublegemBuyable: bought, shopButton: b ? b.textContent + '/' + b.disabled : null, boughtNew: Object.keys(game.save.hooks) };
+        });
+        T12('grabberBoss', () => {
+          clr9(); game.save.hooks = { grabber: true }; game.equipHook('grabber', true); game.save.passive = {}; reset();
+          const b = mk9(clearOff(18), 'titan'); aim(ctr(b)); p.shoot(); let st = 0, sl = 0, k = 1;
+          for (let i = 0; i < 40; i++) { sim(1 / 60); st = Math.max(st, b.stunT); sl = Math.max(sl, b.slowT); k = Math.min(k, b.slowK); }
+          const r = { bossStun: +st.toFixed(2), bossSlow: +sl.toFixed(2), slowK: k, hp: b.maxHp - b.hp };
+          // a thrown chunk on the boss: slowed again, still no stun
+          b.slowT = 0; b.stunT = 0; const dir = new THREE.Vector3(1, 0, 0);
+          const pc = { remote: false, owner: p.id, oname: 'me', hit: new Set(), w: { sx: 2, sy: 2, sz: 2 }, pos: ctr(b).addScaledVector(dir, -1.5), vel: new THREE.Vector3(), grab: true };
+          game.grab.hitEntities(pc, dir, 3); r.thrown = { stun: +b.stunT.toFixed(2), slow: +b.slowT.toFixed(2), hp: b.maxHp - b.hp };
+          // a normal enemy still gets stunned
+          clr9(); reset(); const e = mk9(clearOff(14), 'grappler'); aim(ctr(e)); p.shoot(); let es = 0; for (let i = 0; i < 40; i++) { sim(1 / 60); es = Math.max(es, e.stunT); } r.enemyStun = +es.toFixed(2);
+          clr9(); return r;
+        });
+        T12('grabberPlayer', () => {
+          reset(); const hit = { mode: 'bump', dmg: 15, k: 0.6, d: [1, 0, 0], stun: 1.5, attacker: 'x', aname: 'X' };
+          p.applyHit({ ...hit }); const plain = { speed: Math.round(Math.hypot(p.vel.x, p.vel.z)), up: Math.round(p.vel.y), stun: +p.stunT.toFixed(1) };
+          reset(); p.stunT = 0; p.applyHit({ ...hit, grab: 1 }); const grab = { speed: Math.round(Math.hypot(p.vel.x, p.vel.z)), up: Math.round(p.vel.y), stun: +p.stunT.toFixed(1) };
+          reset(); p.stunT = 0; p.applyHit({ ...hit, k: 2, stun: 3, grab: 1, big: 1 }); const building = { speed: Math.round(Math.hypot(p.vel.x, p.vel.z)), stun: +p.stunT.toFixed(1) };
+          reset(); p.stunT = 0;
+          return { plain, grab, building };
+        });
+        T12('windDash', () => {
+          clr9(); game.save.hooks = all12; game.equipHook('wind', true); reset();
+          p.vel.set(0, 12, 0); p.onGround = false; sim(0.2); p.pitch = 0.2; p.shoot(); sim(1 / 60); p.shoot();
+          const r = { speed: Math.round(p.vel.length()) }; sim(2); return r;
+        });
+        T12('magma', () => {
+          clr9(); game.save.hooks = all12; game.equipHook('magma', true); game.save.passive = {}; reset();
+          const e = mk9(clearOff(14)); aim(ctr(e)); p.shoot(); sim(0.15); const now = e.maxHp - e.hp; p.cancel(); sim(3); const later = e.maxHp - e.hp;
+          const r = { hitDmg: now, withBurn: later };
+          // lava splash where it sticks into the ground
+          clr9(); reset(); const e2 = mk9(clearOff(10)); const spot = e2.pos.clone().add(new THREE.Vector3(1.2, 0, 0)); e2.pos.add(new THREE.Vector3(0, 0, 0)); aim(spot); p.shoot(); sim(0.3);
+          r.splash = { attached: p.hook.state === HOOK.ATTACHED, nearbyDmg: e2.maxHp - e2.hp }; p.cancel(); sim(0.4);
+          // Eruption
+          clr9(); game.save.passive = { eruption: true }; reset(); const o = clearOff(14); const a = mk9(o), b = mk9(o.clone().add(new THREE.Vector3(2.5, 0, 0)));
+          aim(ctr(a)); p.shoot(); sim(0.2); r.eruption = { target: a.maxHp - a.hp, neighbour: b.maxHp - b.hp }; p.cancel(); sim(0.4);
+          game.save.passive = {}; clr9(); return r;
+        });
+        T12('vine', () => {
+          clr9(); game.save.hooks = all12; game.equipHook('vine', true); game.save.passive = {}; reset(); p.hp = 50;
+          const e = mk9(clearOff(14), 'grappler'); aim(ctr(e)); p.shoot(); sim(0.2);
+          const r = { rooted: +e.frozenT.toFixed(1), healed: Math.round(p.hp - 50), dmg: e.maxHp - e.hp }; p.cancel(); sim(0.4);
+          clr9(); game.save.passive = { overgrowth: true }; reset(); p.hp = 50; const e2 = mk9(clearOff(14), 'grappler'); aim(ctr(e2)); p.shoot(); sim(0.2);
+          r.overgrowth = { rooted: +e2.frozenT.toFixed(1), healed: Math.round(p.hp - 50) }; p.cancel(); sim(0.4);
+          const bo = mk9(clearOff(20), 'titan'); aim(ctr(bo)); p.shoot(); sim(0.25); r.bossRooted = +bo.frozenT.toFixed(1); p.cancel(); sim(0.4);
+          game.save.passive = {}; clr9(); return r;
+        });
+        T12('magnet', () => {
+          clr9(); game.save.hooks = all12; game.save.passive = {};
+          const tryIt = (k) => {
+            game.equipHook(k, true); clr9(); reset(); const e = mk9(clearOff(26), 'grappler'); const d0 = e.pos.distanceTo(p.pos);
+            aim(ctr(e)); p.yaw += 0.2; sim(1 / 60); p.shoot(); let lat = false; for (let i = 0; i < 50; i++) { sim(1 / 60); if (p.hook.state === HOOK.LATCHED) lat = true; } sim(0.6);
+            const r = { latched: lat, dmg: e.maxHp - e.hp, pulledIn: +(d0 - e.pos.distanceTo(p.pos)).toFixed(1) }; p.cancel(); sim(0.4); return r;
+          };
+          const r = { magnet: tryIt('magnet'), normalSameAim: tryIt('normal') };
+          clr9(); return r;
+        });
+        T12('harpoon', () => {
+          clr9(); game.save.hooks = all12; game.equipHook('harpoon', true); game.save.passive = {}; reset();
+          const o = clearOff(12); const a = mk9(o), b = mk9(o.clone().multiplyScalar(1.6));
+          aim(ctr(b)); p.shoot(); let st = []; for (let i = 0; i < 40; i++) { sim(1 / 60); if (!st.includes(p.hook.state)) st.push(p.hook.state); }
+          const r = { dmg: [a.maxHp - a.hp, b.maxHp - b.hp], states: st }; p.cancel(); sim(0.4);
+          // Barbed: they get dragged along to where it sticks
+          clr9(); game.save.passive = { barbed: true }; reset(); p.pitch = -0.25; sim(1 / 60);
+          const wh = W9.raycast(game.camera.position, p.forward(), 120); const tgt = wh ? wh.point.clone() : null;
+          let drag = null;
+          if (tgt) {
+            const mid = game.camera.position.clone().lerp(tgt, 0.45); const gy = W9.groundAt(mid.x, mid.y + 3, mid.z);
+            const e = mk9(new THREE.Vector3(mid.x - p.pos.x, (gy ?? mid.y) - p.pos.y + 0.2, mid.z - p.pos.z)); const before = e.pos.distanceTo(tgt);
+            aim(ctr(e)); p.shoot(); sim(0.5); drag = { towardWall: +(before - e.pos.distanceTo(tgt)).toFixed(1), dmg: e.maxHp - e.hp };
+          }
+          r.barbed = drag; p.cancel(); sim(0.4);
+          game.save.passive = {}; clr9(); return r;
+        });
+        T12('doubleGem', () => {
+          clr9(); game.save.hooks = { doublegem: true }; game.save.passive = {}; game.equipHook('doublegem', true); reset();
+          game.updateHand(1 / 60); game.updateHud(1 / 60);
+          const r = { gun2: game.gun2.group.visible, btn2: !document.getElementById('btnHook2').classList.contains('hidden'), shootLabel: document.getElementById('btnShoot').textContent, desktopBar: !!document.getElementById('hookBar') };
+          // hook 1: big, fast, double damage + a random effect
+          const fxs = new Set(); let dmg = 0, lat = 0;
+          for (let i = 0; i < 8; i++) { clr9(); reset(); const e = mk9(clearOff(14)); aim(ctr(e)); p.shoot(); sim(0.12); if (p.hook.state === HOOK.LATCHED) lat++; fxs.add(p.hook.fx); dmg = Math.max(dmg, e.maxHp - e.hp); p.cancel(); sim(0.3); }
+          r.hook1 = { latched: lat, effects: [...fxs], maxDmg: dmg, headScale: game.hookMeshes.doublegem.scale.x };
+          // hook 1 pulls harder than the Standard Hook
+          const pullSpeed = (k) => { game.save.hooks = { doublegem: true }; game.equipHook(k, true); clr9(); reset(); p.hook.state = HOOK.ATTACHED; p.hook.kind = k === 'doublegem' ? 'gem' : 'normal'; p.hook.super = false; p.hook.anchor.copy(p.pos).add(new THREE.Vector3(45, 6, 0)); p.shoot(); sim(1 / 60); const v = Math.round(p.vel.length()); sim(1); return v; };
+          r.pull = { gem: pullSpeed('doublegem'), normal: pullSpeed('normal') };
+          game.equipHook('doublegem', true);
+          // hook 2: summons 2 yellow grapplers where it lands
+          clr9(); reset(); p.pitch = -0.5; p.yaw += 0.7; sim(1 / 60);
+          const ok = game.player.shoot2(); for (let i = 0; i < 60 && p.hook2.state === HOOK.FLYING; i++) sim(1 / 60);
+          const allies = game.enemies.filter((e) => e.ally);
+          r.hook2 = { fired: ok, allies: allies.length, yellow: allies.length ? allies[0].T.color.toString(16) : null, cd: +p.gem2Cd.toFixed(1), blockedWhileCd: (sim(0.3), game.player.shoot2() === false), life: allies.length ? Math.round(allies[0].life) : 0 };
+          game.updateHud(1 / 60); r.hook2.btnBusy = document.getElementById('btnHook2').classList.contains('busy');
+          // friendly fire: you can't hurt your own grapplers
+          if (allies[0]) { const h0 = allies[0].hp; game.deliverHit(allies[0].id, { mode: 'bump', dmg: 50, d: [1, 0, 0], k: 1, attacker: p.id, aname: 'me' }); r.friendlyFire = h0 - allies[0].hp; }
+          r.myHookIgnoresAllies = allies[0] ? (() => { const o = game.camera.position.clone(); const d = ctr(allies[0]).sub(o); const L = d.length(); const h = game.hitTestEntities(o, d.normalize(), L + 2, p.id, false); return !h || !h.ent.ally; })() : null;
+          // they hunt enemies, and the kill counts as yours
+          const foe = mk9(clearOff(16), 'grappler'); foe.think = 99; foe.cool = 99; foe.specialCool = 99;
+          for (const a of allies) { a.think = 0; a.cool = 0; }
+          let hunted = 0; const hp0 = foe.hp; for (let i = 0; i < 60 * 8 && !foe.dead; i++) { sim(1 / 60); if (allies.some((a) => a.targetId === foe.id)) hunted++; }
+          r.fight = { targetedFoe: hunted > 0, foeDmg: hp0 - Math.max(0, foe.hp), foeDead: foe.dead, credit: foe.lastAttacker ? foe.lastAttacker.id === p.id : null };
+          // enemies go after your grapplers too
+          const bad = mk9(clearOff(30), 'grappler'); const al = game.enemies.find((e) => e.ally && !e.dead);
+          if (al) { al.pos.copy(bad.pos).add(new THREE.Vector3(3, 0, 0)); const t = game.findTarget(bad, 150); r.enemyTargetsAlly = !!(t && t.ally); }
+          // cap of 4, the oldest ones make room; time runs out -> they vanish, no reward
+          clr9(); reset(); for (let i = 0; i < 3; i++) game.summonAllies(p, p.pos.clone().add(new THREE.Vector3(6, 0, 0)), null);
+          r.cap = game.enemies.filter((e) => e.ally && !e.dead).length;
+          const c0 = game.save.coins; for (const a of game.enemies) a.life = 0.01; sim(0.2); game.manageEnemies();
+          r.expired = { left: game.enemies.filter((e) => e.ally).length, coins: game.save.coins - c0 };
+          // Gem Army
+          game.save.passive = { gemarmy: true }; clr9(); const made = game.summonAllies(p, p.pos.clone().add(new THREE.Vector3(6, 0, 0)), null);
+          r.gemArmy = { n: made.length, life: made[0].life, dmgMul: made[0].dmgMul };
+          for (let i = 0; i < 2; i++) game.summonAllies(p, p.pos.clone().add(new THREE.Vector3(6, 0, 0)), null); r.gemArmyCap = game.enemies.filter((e) => e.ally && !e.dead).length;
+          game.save.passive = {}; clr9();
+          // with any other hook right-click still cancels
+          game.save.hooks = { doublegem: true }; game.equipHook('normal', true); reset(); p.pitch = -0.3; sim(1 / 60); p.shoot(); sim(1 / 60); game.shootHook2(); r.rightClickCancelsOtherHooks = p.hook.state === HOOK.RETRACT; sim(0.4);
+          game.updateHud(1 / 60); r.btn2HiddenOtherHooks = document.getElementById('btnHook2').classList.contains('hidden');
+          game.updateHand(1 / 60); r.gun2HiddenOtherHooks = !game.gun2.group.visible;
+          return r;
+        });
+        T12('gemMasterReward', () => {
+          const SB = game.superBoss; game.save.hooks = {}; const c0 = game.save.coins;
+          SB.win(); const got = !!game.save.hooks.doublegem; SB.state = 'idle'; game.save.coins = c0;
+          return { unlocked: got, owned: game.ownedHooks() };
+        });
+        game.equipHook('normal', true); game.save.hooks = {}; game.save.passive = {}; clr9();
         // music: render 6 s offline and measure it
         try {
           const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;

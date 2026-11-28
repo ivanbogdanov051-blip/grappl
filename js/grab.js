@@ -14,6 +14,8 @@ const packParts = (parts) => parts.map((q) => (q.roof
   ? { roof: 1, x: r2(q.x), y: r2(q.y), z: r2(q.z), r: r2(q.r), h: r2(q.h), color: q.color }
   : { x: r2(q.x), y: r2(q.y), z: r2(q.z), sx: r2(q.sx), sy: r2(q.sy), sz: r2(q.sz), color: q.color, surf: q.surf, ...(q.deco ? { deco: 1 } : {}) }));
 
+// GROUND GRABBER hits: bosses only get slowed down, players get knocked far away, everyone else is stunned
+export const grabMsg = (ent, dmg) => (ent.T && ent.T.boss ? `🐌 SLOWED ${ent.name}!` : ent.kind === 'player' ? `💥 SMASHED ${ent.name} away!` : `💫 STUNNED ${ent.name}!`) + (dmg ? ` (${dmg})` : '');
 export class Grab {
   constructor(game) {
     this.g = game;
@@ -130,7 +132,7 @@ export class Grab {
     const vel = this.throwVel(p, from);
     this.dispose(c); p.held = null; this.hidePreview();
     if (c.crystal !== undefined) g.superBoss.crystalThrown(c.crystal);
-    this.launch({ id: g.sid + '-pc' + counter++, pos: from, vel, w, parts, look: c.look, color: c.color, surf: c.surf, owner: p.id, oname: g.name, remote: false }, true);
+    this.launch({ id: g.sid + '-pc' + counter++, pos: from, vel, w, parts, look: c.look, color: c.color, surf: c.surf, owner: p.id, oname: g.name, remote: false, grab: true }, true);
     g.sfx.zip(); g.shake(c.parts ? 0.45 : 0.2);
   }
   // Q while holding: set it down right in front of you (or let it fall if there's nothing there)
@@ -161,6 +163,7 @@ export class Grab {
     const foe = ent !== g.player;
     return this.launch({ id: g.sid + '-pc' + counter++, pos: from.clone(), vel, w, parts: null, look: o.look || 'rock', color: o.color ?? 0x6f655c, surf: 0, owner: ent.id, oname: foe ? ent.name : g.name, remote: false, foe, dmg: o.dmg, stun: o.stun }, true);
   }
+  msg(ent, dmg) { return grabMsg(ent, dmg); }
   launch(o, send) {
     const pc = { ...o, hit: new Set(), smash: 0, t: 0, spin: (Math.random() - 0.5) * 2 };
     pc.mesh = this.makeMesh({ ...o.w, parts: o.parts, look: o.look, color: o.color, surf: o.surf }, false);
@@ -229,8 +232,8 @@ export class Grab {
       const dmg = pc.dmg || (pc.parts ? 60 : Math.round(Math.max(18, Math.min(45, 14 + vol * 4))));
       const stun = pc.stun || (pc.parts ? 3 : 2.2);
       const l = Math.hypot(dir.x, dir.z) || 1;
-      g.deliverHit(ent.id, { mode: 'bump', dmg, k: pc.parts ? 2 : 1.3, d: [dir.x / l, 0, dir.z / l], stun, attacker: pc.owner, aname: pc.oname });
-      if (pc.owner === g.player.id) { g.ui.hitMarker(); g.ui.toast(`💫 STUNNED ${ent.name}! (${dmg})`); }
+      g.deliverHit(ent.id, { mode: 'bump', dmg, k: pc.parts ? 2 : 1.3, d: [dir.x / l, 0, dir.z / l], stun, grab: pc.grab ? 1 : 0, big: pc.parts ? 1 : 0, attacker: pc.owner, aname: pc.oname });
+      if (pc.owner === g.player.id) { g.ui.hitMarker(); g.ui.toast(pc.grab ? grabMsg(ent, dmg) : `💫 STUNNED ${ent.name}! (${dmg})`); }
       g.particles.burst(_a, 0xffe14a, 16, 7, 0.22);
       g.sfx.near('hit', _a);
       if (!pc.parts) pc.vel.multiplyScalar(0.55);

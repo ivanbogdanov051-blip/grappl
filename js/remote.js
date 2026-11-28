@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeCharacter, makeHookHead, Rope } from './models.js';
-const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder'];
-const HOOK_STYLE = { normal: [0x1d4d24, 0.035, 2.2], grabber: [0x1a1a1a, 0.06, 3.4], lightrope: [0xc9ccd0, 0.02, 1.6], boomerang: [0xff7a1a, 0.02, 4.2], frost: [0x9fe0ff, 0.03, 2.4], warp: [0x9b6bff, 0.016, 3], wind: [0xc8fff0, 0.02, 2.6], thunder: [0xffe14a, 0.024, 2.4] };
+const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem'];
+const HOOK_STYLE = { normal: [0x1d4d24, 0.035, 2.2], grabber: [0x1a1a1a, 0.06, 3.4], lightrope: [0xc9ccd0, 0.02, 1.6], boomerang: [0xff7a1a, 0.02, 4.2], frost: [0x9fe0ff, 0.03, 2.4], warp: [0x9b6bff, 0.016, 3], wind: [0xc8fff0, 0.02, 2.6], thunder: [0xffe14a, 0.024, 2.4], magma: [0xff5a1a, 0.03, 2.6], vine: [0x3f8a32, 0.036, 2.4], magnet: [0xb02020, 0.022, 2.8], harpoon: [0x8d939a, 0.018, 2.6], doublegem: [0x2a6bff, 0.055, 5] };
 import { lerpAngle } from './noise.js';
 import { ENEMY_TYPES } from './enemytypes.js';
 
@@ -17,7 +17,7 @@ export class Remote {
     const T = (this.T = isP ? null : ENEMY_TYPES[type] || ENEMY_TYPES.grappler);
     this.scale = T ? T.scale : 1;
     if (T) this.name = T.name;
-    this.model = makeCharacter(isP ? 0x2fd05a : T.color, { name: isP ? name : T.boss ? T.name : null, hp: true, angry: !isP, ghost: !!(T && T.ghost), crown: !!(T && T.boss), glow: isP ? 0x3dff6a : null, hpColor: isP ? 0x6dff7a : 0xff4040, tagColor: isP ? '#fff' : '#ffd0d0' });
+    this.model = makeCharacter(isP ? 0x2fd05a : T.color, { name: isP ? name : T.boss ? T.name : T.ally ? '★ ALLY' : null, hp: true, angry: !isP && !T.ally, ghost: !!(T && T.ghost), crown: !!(T && T.boss), glow: isP ? 0x3dff6a : null, hpColor: isP ? 0x6dff7a : 0xff4040, tagColor: isP ? '#fff' : '#ffd0d0' });
     this.model.group.scale.setScalar(this.scale);
     game.scene.add(this.model.group);
     this.rope = new Rope(isP ? 0x1d4d24 : 0x7a1a1a, 0.035);

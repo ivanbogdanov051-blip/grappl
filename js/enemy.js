@@ -31,10 +31,11 @@ export class Enemy {
     this.climbT = 0; this.hitWall = false; this.wallN = { x: 0, z: 0 }; this.wallGap = 0;
     this.maxHp = T.hp; this.hp = T.hp; this.dead = false; this.lastAttacker = null;
     this.hook = { state: HOOK.IDLE, pos: new V(), dir: new V(), dist: 0, mode: null, anchor: new V(), t: 0, target: null };
-    this.model = makeCharacter(T.color, { hp: true, angry: true, ghost: !!T.ghost, crown: !!T.boss, name: T.boss ? T.name : null, tagColor: '#ffd0d0' });
+    this.ally = !!T.ally;
+    this.model = makeCharacter(T.color, { hp: true, angry: !T.ally, ghost: !!T.ghost, crown: !!T.boss, name: T.boss ? T.name : T.ally ? '★ ALLY' : null, tagColor: T.ally ? '#ffe680' : '#ffd0d0', hpColor: T.ally ? 0xffe14a : undefined });
     this.model.group.scale.setScalar(s);
     game.scene.add(this.model.group);
-    this.rope = new Rope(0x7a1a1a, 0.035);
+    this.rope = new Rope(T.ally ? 0xffc21a : 0x7a1a1a, T.ally ? 0.045 : 0.035);
     game.scene.add(this.rope.mesh);
     this.head = makeHookHead();
     this.head.scale.setScalar(2.2 * Math.max(1, s * 0.7));
@@ -61,7 +62,7 @@ export class Enemy {
     this.travelCool = 4 + Math.random() * 8;
     this.moveTarget = null; this.running = false; this.wanderT = 0; this.moving = false;
     // status + anti-stuck bookkeeping
-    this.frozenT = 0; this.stunT = 0; this.tether = null; this.pounceT = 0; this.pounceAir = false; this.fuseT = 0; this.gyT = 0; this.gy = null;
+    this.frozenT = 0; this.stunT = 0; this.slowT = 0; this.slowK = 1; this.tether = null; this.pounceT = 0; this.pounceAir = false; this.fuseT = 0; this.gyT = 0; this.gy = null;
     this.wdT = 2; this.wdPos = this.pos.clone(); this.stuckN = 0; this.noLosT = 0; this.airStillT = 0; this.lastLos = null;
   }
 
@@ -80,8 +81,16 @@ export class Enemy {
 
   update(dt) {
     if (this.dead) return;
-    this.cool -= dt; this.slamCool -= dt; this.specialCool -= dt;
-    if (this.pulseN > 0) { this.pulseT -= dt; if (this.pulseT <= 0) { this.pulseT = 1; this.pulseN--; this.game.enemyMagnet(this, 45); } } this.think -= dt; this.climbT -= dt; this.bumpCool -= dt; this.travelCool -= dt; this.wanderT -= dt;
+    if (this.ally) { this.life -= dt; if (this.life <= 0) { this.vanish(); return; } }
+    // SLOWED (Ground Grabber vs a boss): moves, shoots and thinks at 40% speed
+    this.slowK = this.slowT > 0 ? 0.4 : 1;
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      if (Math.random() < dt * 10) { this.center(_a); _a.x += (Math.random() - 0.5) * this.scale; _a.y += 0.6 * this.scale; this.game.particles.burst(_a, 0xb08cff, 2, 1.5, 0.3); }
+    }
+    const sdt = dt * this.slowK;
+    this.cool -= sdt; this.slamCool -= sdt; this.specialCool -= sdt;
+    if (this.pulseN > 0) { this.pulseT -= dt; if (this.pulseT <= 0) { this.pulseT = 1; this.pulseN--; this.game.enemyMagnet(this, 45); } } this.think -= sdt; this.climbT -= dt; this.bumpCool -= sdt; this.travelCool -= sdt; this.wanderT -= dt;
     const frozen = this.frozenT > 0 || this.stunT > 0;
     if (frozen) {
       const stun = this.stunT > 0;
@@ -191,7 +200,7 @@ export class Enemy {
         if (gnd === null || gnd < this.pos.y - 2.5) { wx = 0; wz = 0; this.moveTarget = null; }
       } else this.moveTarget = null;
     }
-    const sp = this.running ? this.T.run : this.T.walk;
+    const sp = (this.running ? this.T.run : this.T.walk) * this.slowK;
     if (this.onGround) {
       const hs = Math.hypot(this.vel.x, this.vel.z);
       if (hs > sp + 1.5) {
@@ -329,7 +338,7 @@ export class Enemy {
       }
       if (d < 2.4 + 0.8 * this.scale && this.bumpCool <= 0) {
         _a.y = 0; _a.normalize();
-        g.deliverHit(tg.id, { mode: 'bump', dmg: T.bumpDmg, k: T.bumpK, d: _a.toArray(), attacker: this.id, aname: this.name });
+        g.deliverHit(tg.id, { mode: 'bump', dmg: Math.round(T.bumpDmg * (this.dmgMul || 1)), k: T.bumpK, d: _a.toArray(), ...this.atk() });
         this.bumpCool = 1.3;
         return;
       }
@@ -372,6 +381,7 @@ export class Enemy {
     } else {
       this.targetId = null;
       this.running = false;
+      if (this.ally) { this.allyFollow(); return; }
       if (h.state !== HOOK.IDLE) return;
       const nearSpawn = Math.hypot(me.x - SPAWN.x, me.z - SPAWN.z) < SAFE_RADIUS + 30;
       if ((nearSpawn || this.travelCool <= 0) && (nearSpawn || Math.random() < 0.45)) {
@@ -384,6 +394,56 @@ export class Enemy {
         if (this.ground) this.moveTarget = this.ground.pointAt(Math.random() * TAU, Math.random() * 0.7);
       }
     }
+  }
+
+  // who gets the credit for this bot's hits (your allies fight for you)
+  atk() { return this.ally ? { attacker: this.game.player.id, aname: this.game.name } : { attacker: this.id, aname: this.name }; }
+  // ALLY with nothing to fight: stick close to the player who summoned it
+  allyFollow() {
+    const g = this.game, p = g.player, h = this.hook, w = g.world;
+    if (p.dead) { this.moveTarget = null; return; }
+    const d = this.pos.distanceTo(p.pos);
+    if (d > 170) { this.blinkNear(p, 4, 8); return; }
+    if (p.ground && p.ground === this.ground) {
+      this.running = d > 12;
+      this.moveTarget = d > 5 ? p.pos.clone() : null;
+      return;
+    }
+    if (h.state !== HOOK.IDLE || d < 9 || this.travelCool > 0 || !p.onGround) return;
+    this.travelCool = 1.2;
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * TAU, r = 3 + Math.random() * 4;
+      const x = p.pos.x + Math.cos(a) * r, z = p.pos.z + Math.sin(a) * r;
+      const gy = w.groundAt(x, p.pos.y + 3, z);
+      if (gy === null || Math.abs(gy - p.pos.y) > 5) continue;
+      const pt = new V(x, gy + 0.6, z);
+      if (pt.distanceTo(this.pos) < this.T.range * 0.95) { this.shoot(pt, 'travel'); return; }
+      break;
+    }
+    if (d > this.T.range * 0.9) this.blinkNear(p, 4, 8);
+  }
+  // pop up on free ground near someone
+  blinkNear(tg, r0, r1) {
+    const g = this.game, w = g.world;
+    for (let i = 0; i < 10; i++) {
+      const a = Math.random() * TAU, r = r0 + Math.random() * (r1 - r0);
+      const x = tg.pos.x + Math.cos(a) * r, z = tg.pos.z + Math.sin(a) * r;
+      const gy = w.groundAt(x, tg.pos.y + 6, z);
+      if (gy === null || Math.abs(gy - tg.pos.y) > 8) continue;
+      this.center(_a); g.particles.burst(_a, this.ally ? 0xffd23a : 0xff6a6a, 16, 6, 0.2);
+      this.pos.set(x, gy + 0.3, z); this.vel.set(0, 0, 0); this.braking = false; this.hook.state = HOOK.IDLE;
+      this.center(_a); g.particles.burst(_a, this.ally ? 0xffd23a : 0xff6a6a, 16, 6, 0.2);
+      this.stuckN = 0; this.think = 0.1;
+      return true;
+    }
+    return false;
+  }
+  // an ally's time is up: it fades away (no reward, no drop)
+  vanish() {
+    if (this.dead) return;
+    this.dead = true;
+    this.center(_a); this.game.particles.burst(_a, 0xffd23a, 26, 7, 0.35); this.game.particles.burst(_a, 0x7af0ff, 12, 5, 0.3);
+    this.dispose();
   }
 
   pounce(tg, spd, up) {
@@ -464,8 +524,8 @@ export class Enemy {
   updateHook(dt) {
     const h = this.hook, g = this.game;
     if (h.state === HOOK.FLYING) {
-      const step = this.T.hookSpeed * dt;
-      const eh = h.mode !== 'travel' ? g.hitTestEntities(h.pos, h.dir, step, this.id, true) : null;
+      const step = this.T.hookSpeed * dt * this.slowK;
+      const eh = h.mode !== 'travel' ? g.hitTestEntities(h.pos, h.dir, step, this.id, this.ally ? 'foes' : true) : null;
       const wh = g.world.raycast(h.pos, h.dir, step);
       if (h.mode === 'bomb' && (eh || wh)) {
         const at = eh && (!wh || eh.dist < wh.dist) ? eh.ent.pos.clone().setY(eh.ent.pos.y + 0.7) : wh.point.clone();
@@ -519,7 +579,7 @@ export class Enemy {
     h.state = HOOK.LATCHED; h.target = ent.id; h.t = 0;
     if (h.mode === 'pull') {
       _a.copy(this.pos); _a.y += 1.2;
-      g.deliverHit(ent.id, { mode: 'pull', dmg: Math.round(10 * this.T.dmg), a: _a.toArray(), attacker: this.id, aname: this.name, freeze: this.T.freeze || 0 });
+      g.deliverHit(ent.id, { mode: 'pull', dmg: Math.round(10 * this.T.dmg * (this.dmgMul || 1)), a: _a.toArray(), ...this.atk(), freeze: this.T.freeze || 0 });
     } else if (h.mode === 'leash') {
       // THE WARDEN: a chain that keeps you within a few metres of it for 4 s
       g.deliverHit(ent.id, { mode: 'latch', dmg: Math.round(8 * this.T.dmg), attacker: this.id, aname: this.name });
@@ -527,7 +587,7 @@ export class Enemy {
     } else if (h.mode === 'swap') {
       const mine = this.pos.clone(); mine.y += 0.5;
       const theirs = ent.pos.clone(); theirs.y += 1;
-      g.deliverHit(ent.id, { mode: 'swap', dmg: Math.round(15 * this.T.dmg), b: mine.toArray(), attacker: this.id, aname: this.name });
+      g.deliverHit(ent.id, { mode: 'swap', dmg: Math.round(15 * this.T.dmg * (this.dmgMul || 1)), b: mine.toArray(), ...this.atk() });
       launchTo(this, this.pos, theirs, 45, 3, true);
       this.climbT = 1;
     }
@@ -536,6 +596,15 @@ export class Enemy {
 
   applyHit(hit) {
     if (this.dead) return;
+    const g = this.game;
+    if (this.ally && (hit.attacker === g.player.id || (g.getEntity(hit.attacker) || {}).ally)) return; // your own grapplers can't be hurt by you
+    if (hit.grab && this.T.boss) {
+      // GROUND GRABBER vs a boss: far too big to stun, it gets SLOWED down instead
+      const was = this.slowT > 0;
+      this.slowT = Math.max(this.slowT, 2.5 + (hit.stun || 1.5) * 1.5);
+      hit = { ...hit, stun: 0 };
+      if (!was) { this.center(_a); g.particles.burst(_a, 0xb08cff, 30, 8, 0.35); }
+    }
     if (hit.mode === 'tether') {
       if (!Array.isArray(hit.a) || !(hit.L > 0)) return;
       this.tether = this.tether || { a: new V(), L: 0, t: 0 };

@@ -7,7 +7,9 @@ const V = THREE.Vector3;
 const TAU = Math.PI * 2;
 export const HOOK = { IDLE: 0, FLYING: 1, ATTACHED: 2, LATCHED: 3, RETRACT: 4 };
 // hook (shop key) -> what the flying hook does
-export const HOOK_MODE = { normal: 'normal', grabber: 'grab', lightrope: 'light', boomerang: 'boom', frost: 'frost', warp: 'warp', wind: 'wind', thunder: 'thunder' };
+export const HOOK_MODE = { normal: 'normal', grabber: 'grab', lightrope: 'light', boomerang: 'boom', frost: 'frost', warp: 'warp', wind: 'wind', thunder: 'thunder', magma: 'magma', vine: 'vine', magnet: 'magnet', harpoon: 'harpoon', doublegem: 'gem' };
+// DOUBLE GEM HOOK, hook 1: one of these is added to every hit
+const GEM_FX = [['shock', '⚡ SHOCK'], ['stun', '💫 STUN'], ['burn', '🔥 BURN'], ['freeze', '❄️ FREEZE'], ['blast', '💥 BLAST'], ['drain', '🩸 DRAIN']];
 export const MODE_HOOK = Object.fromEntries(Object.entries(HOOK_MODE).map(([k, v]) => [v, k]));
 const _a = new V(), _b = new V(), _c = new V(), _f = new V();
 const UP = new V(0, 1, 0);
@@ -30,6 +32,7 @@ export class Player {
     this.slowT = 0; this.cloakT = 0; this.jetT = 0; this.vampT = 0; this.rageT = 0; this.snipeT = 0; this.laserT = 0;
     this.runT = 0; this.dj = false; this.angelCd = 0; this.lastGround = null; this.lgT = 0;
     this.stunT = 0; this.held = null; this.yankCd = 0; this.tether = { a: new V(), L: 0, t: 0 }; this.warpCd = 0; this.windN = 2; this.windT = 0;
+    this.hook2 = { state: HOOK.IDLE, pos: new V(), dir: new V(), dist: 0 }; this.gem2Cd = 0;
   }
   has(k) { return !!(this.game.save.passive || {})[k]; }
   get stats() { return this.game.stats; }
@@ -54,7 +57,7 @@ export class Player {
     this.hist.length = 0; this.superShot = 0; this.parryT = 0; this.shieldT = 0; this.glideT = 0;
     this.slowT = 0; this.cloakT = 0; this.jetT = 0; this.vampT = 0; this.rageT = 0; this.snipeT = 0; this.laserT = 0;
     this.runT = 0; this.dj = false; this.lastGround = null; this.lsUsed = false; this.blizT = 0; this.slamming = false;
-    this.stunT = 0; this.tether.t = 0; this.game.grab.clearHeld(this);
+    this.stunT = 0; this.tether.t = 0; this.game.grab.clearHeld(this); this.hook2.state = HOOK.IDLE;
     this.game.ui.hideDeath();
   }
   die(msg) {
@@ -62,7 +65,7 @@ export class Player {
     this.dead = true;
     this.deadT = 5; this.laserT = 0;
     this.hp = 0;
-    this.hook.state = HOOK.IDLE; this.game.grab.clearHeld(this); this.tether.t = 0;
+    this.hook.state = HOOK.IDLE; this.hook2.state = HOOK.IDLE; this.game.grab.clearHeld(this); this.tether.t = 0;
     this.game.onLocalDeath(this, msg);
   }
 
@@ -91,7 +94,7 @@ export class Player {
       h.dir.copy(f);
       h.dist = 0.4; h.target = null; h.swap = false; h.bomb = false; h.carry = null;
       h.kind = HOOK_MODE[kind] || 'normal';
-      h.back = false; h.backed = false; h.hitSet = null; h.t = 0; h.leechT = 0; h.curl = Math.random() < 0.5 ? -1 : 1;
+      h.back = false; h.backed = false; h.hitSet = null; h.t = 0; h.leechT = 0; h.curl = Math.random() < 0.5 ? -1 : 1; h.magnetT = 0; h.pierced = null; h.homing = null;
       if (h.kind === 'wind') h.swap = true; // the Wind Hook always swap-attacks
       h.super = h.kind === 'normal' && this.superShot > 0 && !this.onGround;
       h.snipe = h.kind === 'normal' && this.snipeT > 0;
@@ -102,7 +105,7 @@ export class Player {
       g.recoil = 1;
     } else if (h.state === HOOK.ATTACHED) {
       _a.copy(this.pos); _a.y += 0.7;
-      const mul = h.super ? 2 : 1;
+      const mul = h.super ? 2 : h.kind === 'gem' ? 1.45 : 1; // the gem hook pulls way harder
       launchTo(this, _a, h.anchor, s.pull * mul, s.climbUp * mul, true, 1.6);
       this.climbT = 1.5;
       h.state = HOOK.IDLE;
@@ -111,17 +114,63 @@ export class Player {
       if (h.kind === 'light' && this.yankCd > 0) return;
       const tg = g.getEntity(h.target);
       if (tg && !tg.dead) {
-        _a.subVectors(this.pos, tg.pos); _a.y = 0;
-        if (_a.lengthSq() < 1e-4) _a.set(0, 0, 1);
-        _a.normalize();
-        const pt = this.eye(_b).addScaledVector(_a, 5);
-        pt.y += 1.5;
-        g.deliverHit(tg.id, { mode: 'yank', dmg: Math.round(s.damage * 0.5), a: pt.toArray(), attacker: this.id, aname: g.name });
-        g.sfx.zip();
+        this.yankTarget(tg, 0.5);
         // LIGHTROPE: the rope stays on, now as a short leash
         if (h.kind === 'light') { h.L = 4.5; this.yankCd = 0.8; g.ui.toast('🪢 Leashed! Click to yank again · Q lets go'); return; }
       }
       h.state = HOOK.IDLE;
+    }
+  }
+  // pull whoever is on the end of the hook right up to you
+  yankTarget(tg, dmgK) {
+    const g = this.game;
+    _a.subVectors(this.pos, tg.pos); _a.y = 0;
+    if (_a.lengthSq() < 1e-4) _a.set(0, 0, 1);
+    _a.normalize();
+    const pt = this.eye(_b).addScaledVector(_a, 5);
+    pt.y += 1.5;
+    g.deliverHit(tg.id, { mode: 'yank', dmg: Math.round(this.stats.damage * dmgK), a: pt.toArray(), attacker: this.id, aname: g.name });
+    g.sfx.zip();
+  }
+  // DOUBLE GEM HOOK, hook 2: the other hand fires a hook that summons your yellow grapplers where it lands
+  shoot2() {
+    const g = this.game, h2 = this.hook2;
+    if (this.dead || g.hookKind() !== 'doublegem') return false;
+    if (this.stunT > 0) { g.ui.toast('💫 You are stunned!'); return false; }
+    if (h2.state !== HOOK.IDLE) return false;
+    if (this.gem2Cd > 0) { g.ui.toast(`👥 Hook 2 recharging (${Math.ceil(this.gem2Cd)} s)`); return false; }
+    const f = this.forward(_f);
+    _c.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw)); // your left hand
+    h2.pos.copy(g.camera.position).addScaledVector(f, 0.4).addScaledVector(_c, 0.25);
+    h2.dir.copy(f); h2.dist = 0; h2.state = HOOK.FLYING;
+    g.sfx.shoot(); g.recoil2 = 1;
+    return true;
+  }
+  updateHook2(dt) {
+    const h2 = this.hook2, g = this.game, s = this.stats;
+    if (h2.state === HOOK.FLYING) {
+      const step = s.hookSpeed * 1.6 * dt;
+      const wh = g.world.raycast(h2.pos, h2.dir, step);
+      const wd = wh ? wh.dist : Infinity;
+      const eh = g.hitTestEntities(h2.pos, h2.dir, step, this.id, false);
+      if ((eh && eh.dist < wd) || wh) {
+        const tg = eh && eh.dist < wd ? eh.ent : null;
+        h2.pos.copy(tg ? tg.pos : wh.point);
+        if (tg) h2.pos.y += 0.7 * (tg.scale || 1);
+        h2.state = HOOK.RETRACT;
+        if (this.safe || inSafeZone(h2.pos)) { g.ui.toast('🛡️ No summoning in the safe zone'); g.sfx.cancel(); return; }
+        if (tg && !(tg.kind === 'player' && inSafeZone(tg.pos))) g.deliverHit(tg.id, { mode: 'latch', dmg: Math.round(s.damage * 0.6), attacker: this.id, aname: g.name });
+        g.summonAllies(this, h2.pos.clone(), tg);
+        this.gem2Cd = 5;
+      } else {
+        h2.pos.addScaledVector(h2.dir, step); h2.dist += step;
+        if (h2.dist >= s.range * 1.2) h2.state = HOOK.RETRACT;
+      }
+    } else if (h2.state === HOOK.RETRACT) {
+      g.muzzleWorld(_a, g.gun2);
+      _b.subVectors(_a, h2.pos);
+      const d = _b.length(), st = 260 * dt;
+      if (d <= st) h2.state = HOOK.IDLE; else h2.pos.addScaledVector(_b, st / d);
     }
   }
   cancel() {
@@ -487,6 +536,7 @@ export class Player {
       return;
     }
     if (this.shieldT > 0) { if (hit.mode !== 'tether') { g.ui.toast('🛡️ Blocked!'); _a.copy(this.pos); _a.y += 0.8; g.particles.burst(_a, 0x6fd3ff, 10, 5, 0.15); } return; }
+    if (hit.grab && hit.mode === 'bump') { hit = { ...hit, stun: 0, k: Math.max(hit.k || 1, hit.big ? 4.2 : 3.4) }; g.ui.toast(`💥 ${hit.aname} SMASHED you away!`); }
     if (hit.mode === 'tether') {
       if (!Array.isArray(hit.a) || !(hit.L > 0)) return;
       if (this.tether.t <= 0) g.ui.toast(`🪢 ${hit.aname} has you on a rope! You can't get away`);
@@ -549,6 +599,7 @@ export class Player {
     if (stunned) { this.stunT -= dt; if (Math.random() < dt * 10) { _a.copy(this.pos); _a.y += 1.6; g.particles.burst(_a, 0xffe14a, 1, 2, 0.15); } }
     if (this.yankCd > 0) this.yankCd -= dt;
     if (this.warpCd > 0) this.warpCd -= dt;
+    if (this.gem2Cd > 0) this.gem2Cd -= dt;
     const mx = stunned ? 0 : input.mx, my = stunned ? 0 : input.my;
     let wx = -Math.sin(this.yaw) * my + Math.cos(this.yaw) * mx;
     let wz = -Math.cos(this.yaw) * my - Math.sin(this.yaw) * mx;
@@ -653,6 +704,7 @@ export class Player {
       g.sfx.buy(); g.ui.toast('😇 Guardian Angel saved you!');
     }
     this.updateHook(dt);
+    if (this.hook2.state !== HOOK.IDLE) this.updateHook2(dt);
     this.safe = inSafeZone(this.pos);
     if (this.hp < s.health) {
       const rg = this.has('regen');
@@ -728,7 +780,7 @@ export class Player {
     this.windN--; this.windT = 0;
     const f = toward ? _f.subVectors(toward, this.eye(_c)).normalize() : this.forward(_f);
     this.hook.state = HOOK.RETRACT;
-    this.vel.set(f.x * 30, Math.max(f.y * 30, 5), f.z * 30);
+    this.vel.set(f.x * 48, Math.max(f.y * 48, 8), f.z * 48);
     this.braking = false; this.slamming = false;
     _a.copy(this.pos); _a.y += 0.8;
     for (let i = 0; i < 3; i++) { _b.copy(_a).addScaledVector(f, -i * 1.2); g.particles.burst(_b, i ? 0xe6fff8 : 0x9ff5e0, 12, 6, 0.3); }
@@ -789,19 +841,98 @@ export class Player {
     g.sfx.zip(); g.sfx.cancel();
   }
 
+  // MAGNET HOOK: curve toward the nearest enemy / player in front of you
+  magnetSteer(dt) {
+    const h = this.hook, g = this.game;
+    const wide = this.has('polarity');
+    const cone = Math.cos(wide ? 0.75 : 0.42), maxD = this.stats.range * 1.1;
+    let best = null, bs = -Infinity;
+    const test = (ent) => {
+      if (!ent || ent.dead || ent === this || ent.ally) return;
+      if (ent.kind === 'player' && inSafeZone(ent.pos)) return;
+      _b.set(ent.pos.x, ent.pos.y + 0.7 * (ent.scale || 1), ent.pos.z).sub(h.pos);
+      const d = _b.length();
+      if (d < 0.5 || d > maxD) return;
+      const c = _b.dot(h.dir) / d;
+      if (c < cone) return;
+      const sc = c - d / maxD * 0.3;
+      if (sc > bs) { bs = sc; best = ent; }
+    };
+    g.enemies.forEach(test); g.remotes.forEach(test);
+    if (!best) return;
+    _b.set(best.pos.x, best.pos.y + 0.7 * (best.scale || 1), best.pos.z).sub(h.pos).normalize();
+    h.dir.lerp(_b, Math.min(1, (wide ? 30 : 20) * dt)).normalize();
+    if (Math.random() < dt * 30) g.particles.burst(h.pos, 0xff4a4a, 1, 1, 0.2);
+  }
+  // HARPOON HOOK: hit everyone along this step, keep flying
+  harpoonPierce(step, wd) {
+    const h = this.hook, g = this.game, s = this.stats;
+    if (!h.hitSet) h.hitSet = new Set();
+    if (!h.pierced) h.pierced = [];
+    g.segmentEntities(h.pos, h.dir, Math.min(step, wd), this.id, (ent) => {
+      if (h.hitSet.has(ent.id) || ent.ally) return;
+      if (ent.kind === 'player' && inSafeZone(ent.pos)) return;
+      h.hitSet.add(ent.id); h.pierced.push(ent.id);
+      const l = Math.hypot(h.dir.x, h.dir.z) || 1;
+      g.deliverHit(ent.id, { mode: 'bump', dmg: Math.round(s.damage * 1.5), k: 0.5, d: [h.dir.x / l, 0, h.dir.z / l], attacker: this.id, aname: g.name });
+      if (this.has('barbed')) g.addDot(ent.id, g.ownerOf(this), 5, 6);
+      if (this.has('burning')) g.addDot(ent.id, g.ownerOf(this), 8, 5);
+      _a.set(ent.pos.x, ent.pos.y + 0.7 * (ent.scale || 1), ent.pos.z);
+      g.particles.burst(_a, 0xdfe6ee, 12, 7, 0.2); g.particles.burst(_a, 0xe2372f, 10, 5, 0.25);
+      g.sfx.hit(); g.ui.hitMarker();
+      if (h.pierced.length > 1) g.ui.toast(`🔱 PIERCED ${h.pierced.length}!`);
+    });
+  }
+  // what the MAGMA / VINE / MAGNET / DOUBLE GEM hooks do on top of the normal latch
+  latchFx(kind, ent) {
+    const h = this.hook, g = this.game, s = this.stats;
+    const me = g.ownerOf(this);
+    if (kind === 'magma') {
+      const er = this.has('eruption');
+      g.addDot(ent.id, me, er ? 10 : 5, 8);
+      g.particles.burst(h.pos, 0xff6a1a, 26, 8, 0.3);
+      if (er) { g.blast(h.pos.clone(), me, 5, 25, true, true, 1.2); g.particles.burst(h.pos, 0xffb020, 30, 13, 0.4); g.sfx.near('thunk', h.pos); g.ui.toast(`🌋 ${ent.name} ERUPTED!`); }
+      else g.ui.toast(`🔥 ${ent.name} is on fire!`);
+    } else if (kind === 'vine') {
+      const heal = this.has('overgrowth') ? 20 : 8;
+      this.hp = Math.min(s.health, this.hp + heal);
+      g.particles.burst(h.pos, 0x5ad35a, 26, 7, 0.35);
+      _a.copy(this.pos); _a.y += 0.8; g.particles.burst(_a, 0x4dff88, 10, 4, 0.2);
+      g.ui.toast(`🌿 ${ent.name} is ROOTED! +${heal} HP`);
+    } else if (kind === 'magnet') {
+      h.magnetT = 0.12; // a moment later it yanks them in by itself
+      g.particles.burst(h.pos, 0xff4a4a, 16, 6, 0.2);
+    } else if (kind === 'gem') {
+      const [fx, label] = GEM_FX[Math.floor(Math.random() * GEM_FX.length)];
+      const at = h.pos.clone();
+      if (fx === 'shock') { g.deliverHit(ent.id, { mode: 'latch', dmg: 10, stun: 0.8, attacker: this.id, aname: g.name }); g.thunderChain(this, ent, 3, 0.8); }
+      else if (fx === 'stun') g.deliverHit(ent.id, { mode: 'latch', dmg: 0, stun: 2, attacker: this.id, aname: g.name });
+      else if (fx === 'burn') g.addDot(ent.id, me, 8, 8);
+      else if (fx === 'freeze') g.deliverHit(ent.id, { mode: 'latch', dmg: 0, freeze: 3, attacker: this.id, aname: g.name });
+      else if (fx === 'blast') { g.blast(at, me, 5.5, 30, true, true, 1.3); g.particles.burst(at, 0xffb020, 30, 12, 0.4); g.sfx.near('thunk', at); }
+      else if (fx === 'drain') { this.hp = Math.min(s.health, this.hp + 25); g.deliverHit(ent.id, { mode: 'burn', dmg: 15, attacker: this.id, aname: g.name }); _a.copy(this.pos); _a.y += 0.8; g.particles.burst(_a, 0xb0002a, 14, 5, 0.25); }
+      g.particles.burst(at, 0x4a9bff, 30, 10, 0.3); g.particles.burst(at, 0x7af0ff, 14, 6, 0.25);
+      g.shake(0.3);
+      g.ui.toast(`💎 ${label}!`);
+      h.fx = fx;
+    }
+  }
+
   updateHook(dt) {
     const h = this.hook, g = this.game, s = this.stats;
     const kind = h.kind || 'normal';
     if (h.state === HOOK.FLYING && kind === 'boom') { this.updateBoomerang(dt); return; }
     if (h.state === HOOK.FLYING) {
       const mul = h.snipe ? 3 : h.super ? 2 : 1;
-      const spd = { grab: 1.25, light: 1.2, frost: 1.1, warp: 1.5, wind: 1.2, thunder: 1.3 }[kind] || 1;
-      const range = kind === 'grab' ? 95 : kind === 'light' ? s.range * 1.1 : kind === 'warp' ? s.range * 1.15 : s.range * mul * (kind === 'normal' && this.has('hookmaster') ? 1.3 : 1);
+      const spd = { grab: 1.25, light: 1.2, frost: 1.1, warp: 1.5, wind: 1.2, thunder: 1.3, magma: 1.1, vine: 1.1, magnet: 1.15, harpoon: 2, gem: 1.8 }[kind] || 1;
+      const range = kind === 'grab' ? 95 : kind === 'light' ? s.range * 1.1 : kind === 'warp' ? s.range * 1.15 : kind === 'harpoon' ? s.range * 1.4 : kind === 'gem' ? s.range * 1.3 : s.range * mul * (kind === 'normal' && this.has('hookmaster') ? 1.3 : 1);
+      if (kind === 'magnet' && !this.safe) this.magnetSteer(dt);
       const step = s.hookSpeed * mul * spd * dt;
       const wh = g.world.raycast(h.pos, h.dir, step);
       const wd = wh ? wh.dist : Infinity;
       if (wh) _c.copy(wh.point);
-      const eh = this.safe ? null : g.hitTestEntities(h.pos, h.dir, step, this.id, false);
+      let eh = this.safe ? null : g.hitTestEntities(h.pos, h.dir, step, this.id, false);
+      if (kind === 'harpoon') { if (!this.safe) this.harpoonPierce(step, wd); eh = null; } // it goes straight through people
       // GROUND GRABBER vs the crystals on the spawn pillars (the way to the GEM MASTER)
       const cr = kind === 'grab' ? g.superBoss.rayCrystal(h.pos, h.dir, step) : null;
       if (cr && cr.dist < wd && !(eh && eh.dist < cr.dist)) {
@@ -812,8 +943,8 @@ export class Player {
         const tg = eh.ent;
         h.pos.copy(tg.pos); h.pos.y += 0.7 * (tg.scale || 1);
         const l = Math.hypot(h.dir.x, h.dir.z) || 1;
-        g.deliverHit(tg.id, { mode: 'bump', dmg: 15, k: 0.6, d: [h.dir.x / l, 0, h.dir.z / l], stun: 1.5, attacker: this.id, aname: g.name });
-        g.sfx.hit(); g.ui.hitMarker(); g.ui.toast('💫 Stunned!');
+        g.deliverHit(tg.id, { mode: 'bump', dmg: 15, k: 0.6, d: [h.dir.x / l, 0, h.dir.z / l], stun: 1.5, grab: 1, attacker: this.id, aname: g.name });
+        g.sfx.hit(); g.ui.hitMarker(); g.ui.toast(g.grab.msg(tg, 0));
         g.particles.burst(h.pos, 0xffe14a, 14, 6, 0.2);
         h.state = HOOK.RETRACT;
       } else if (kind === 'grab' && wh) {
@@ -842,10 +973,12 @@ export class Player {
         h.state = HOOK.LATCHED;
         h.target = eh.ent.id;
         h.pos.copy(eh.ent.pos); h.pos.y += 0.7;
-        const dk = h.snipe ? 2.5 : kind === 'light' ? 0.6 : kind === 'frost' ? 0.8 : kind === 'normal' && this.has('hookmaster') ? 1.5 : 1;
-        g.deliverHit(eh.ent.id, { mode: 'latch', dmg: Math.round(s.damage * dk), freeze: kind === 'frost' ? (this.has('permafrost') ? 5 : 2.5) : 0, stun: kind === 'thunder' ? (this.has('stormcaller') ? 1.5 : 0.6) : 0, attacker: this.id, aname: g.name });
+        const dk = h.snipe ? 2.5 : kind === 'light' ? 0.6 : kind === 'frost' ? 0.8 : kind === 'gem' ? 2 : kind === 'normal' && this.has('hookmaster') ? 1.5 : 1;
+        const root = kind === 'vine' ? (this.has('overgrowth') ? 4 : 2) : 0;
+        g.deliverHit(eh.ent.id, { mode: 'latch', dmg: Math.round(s.damage * dk), freeze: kind === 'frost' ? (this.has('permafrost') ? 5 : 2.5) : root, stun: kind === 'thunder' ? (this.has('stormcaller') ? 1.5 : 0.6) : 0, attacker: this.id, aname: g.name });
         if (kind === 'thunder') g.thunderChain(this, eh.ent, this.has('stormcaller') ? 6 : 3, this.has('stormcaller') ? 1.5 : 0.6);
         if (kind === 'frost') { g.particles.burst(h.pos, 0xbfefff, 26, 8, 0.3); g.ui.toast(`❄️ ${eh.ent.name} is frozen!`); }
+        if (kind === 'magma' || kind === 'vine' || kind === 'magnet' || kind === 'gem') this.latchFx(kind, eh.ent);
         if (kind === 'light') { h.L = Math.max(3, eh.ent.pos.distanceTo(this.pos) + 0.5); g.ui.toast(`🪢 ${eh.ent.name} is tied to you! Click to yank`); }
         if (h.snipe) {
           // explosive snipe
@@ -872,6 +1005,11 @@ export class Player {
         h.pos.copy(_c); h.anchor.copy(_c);
         h.state = HOOK.ATTACHED;
         if (kind === 'light') { _a.copy(this.pos); _a.y += 0.8; h.L = Math.max(2.5, _a.distanceTo(_c)); }
+        if (kind === 'magma' && !this.safe && !inSafeZone(_c)) { g.blast(_c.clone(), g.ownerOf(this), 3.5, 14, true, true, 0.5); g.particles.burst(_c, 0xff6a1a, 22, 7, 0.35); g.particles.burst(_c, 0x2a1a14, 10, 4, 0.4); }
+        if (kind === 'harpoon' && h.pierced && h.pierced.length && this.has('barbed')) {
+          _a.copy(_c).addScaledVector(h.dir, -1.5);
+          for (const id of h.pierced) g.deliverHit(id, { mode: 'pull', dmg: 0, spd: 46, a: _a.toArray(), attacker: this.id, aname: g.name });
+        }
         g.sfx.thunk();
         g.particles.burst(h.pos, 0x8b7b6a, 6, 4, 0.15);
       } else {
@@ -883,7 +1021,10 @@ export class Player {
     } else if (h.state === HOOK.LATCHED) {
       const tg = g.getEntity(h.target);
       if (!tg || tg.dead) h.state = HOOK.RETRACT;
-      else {
+      else if (kind === 'magnet' && h.magnetT > 0 && (h.magnetT -= dt) <= 0) {
+        this.yankTarget(tg, this.has('polarity') ? 1 : 0.5); h.state = HOOK.IDLE;
+        g.ui.toast(`🧲 Pulled in ${tg.name}!`);
+      } else {
         h.pos.copy(tg.pos); h.pos.y += 0.7;
         const d = h.pos.distanceTo(this.pos);
         if (kind === 'light') {

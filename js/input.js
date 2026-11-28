@@ -32,7 +32,7 @@ export class Input {
     canvas.addEventListener('mousedown', (e) => {
       if (!this.locked || !game.running) return;
       if (e.button === 0) game.shootHook();
-      else if (e.button === 2) game.cancelHook();
+      else if (e.button === 2) game.shootHook2(); // DOUBLE GEM HOOK: hook 2 (any other hook: cancel)
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     let wheelT = 0;
@@ -141,6 +141,7 @@ export class Input {
     };
     bind('btnShoot', () => g.shootHook());
     bind('btnCancel', () => g.cancelHook());
+    bind('btnHook2', () => g.shootHook2());
     bind('btnJump', () => { this.jumpT = 0.15; });
     bind('btnRun', () => {
       this.runToggle = !this.runToggle;

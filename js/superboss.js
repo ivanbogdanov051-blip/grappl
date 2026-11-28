@@ -204,8 +204,13 @@ export class SuperBoss {
     this.state = 'won'; this.t = 0;
     g.save.coins += 10000; g.persist();
     g.addGems(50);
+    // the reward weapon: the DOUBLE GEM HOOK
+    g.save.hooks = g.save.hooks || {};
+    const newHook = !g.save.hooks.doublegem;
+    if (newHook) { g.save.hooks.doublegem = true; g.persist(); g.ui.hookLabel(g.hookKind(), g.ownedHooks().length); }
     g.ui.toast('👑 GEM MASTER DEFEATED! +10 000 🪙  +50 💎');
     g.ui.feed('👑 You beat the GEM MASTER: +10 000 coins, +50 gems', 'me');
+    if (newHook) { g.ui.feed('💎 NEW HOOK: the DOUBLE GEM HOOK (Tab to equip it)', 'me'); setTimeout(() => g.ui.toast('💎 You won the DOUBLE GEM HOOK! Tab to equip it'), 2500); }
     _a.copy(p.pos); _a.y += 2;
     for (let i = 0; i < 4; i++) g.particles.burst(_a, i % 2 ? 0x7af0ff : 0xffd23a, 50, 14 + i * 3, 0.5);
     g.sfx.kill(); g.sfx.buy(); g.sfx.coin();

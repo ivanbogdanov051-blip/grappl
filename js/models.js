@@ -33,6 +33,12 @@ const purpleMat = new THREE.MeshStandardMaterial({ color: 0x7a3cff, emissive: 0x
 const windMat = new THREE.MeshStandardMaterial({ color: 0xe9fffa, emissive: 0x2fc9a8, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.2 });
 const boltMat = new THREE.MeshStandardMaterial({ color: 0xffe14a, emissive: 0xffb000, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.4 });
 const sparkMat = new THREE.MeshStandardMaterial({ color: 0x7fd0ff, emissive: 0x2a8fff, emissiveIntensity: 1.2, roughness: 0.2 });
+const magmaMat = new THREE.MeshStandardMaterial({ color: 0x2a1a14, roughness: 0.85, metalness: 0.1, emissive: 0x3a0a00, emissiveIntensity: 0.6 });
+const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff3a00, emissiveIntensity: 1.2, roughness: 0.4 });
+const vineMat = new THREE.MeshStandardMaterial({ color: 0x3f8a32, roughness: 0.7 });
+const leafMat = new THREE.MeshStandardMaterial({ color: 0x7ad35a, emissive: 0x1a5a10, emissiveIntensity: 0.3, roughness: 0.6, side: THREE.DoubleSide });
+const redMat = new THREE.MeshStandardMaterial({ color: 0xd8282a, roughness: 0.35, metalness: 0.4 });
+const gemMat = new THREE.MeshStandardMaterial({ color: 0x4a9bff, emissive: 0x1a4aff, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.2 });
 const portalMat = new THREE.MeshBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
 let blobTex = null;
 function blobTexture() {
@@ -145,9 +151,8 @@ export function makeHookHead(variant = 'normal') {
     const nub = new THREE.Mesh(GG.collar, purpleMat); nub.scale.set(0.6, 1, 0.6); nub.rotation.x = Math.PI / 2; nub.position.z = 0.04; h.add(nub);
     return h;
   }
-  if (variant === 'gem') {
-    // the Gem Master's hook: a blue crystal claw
-    const gemMat = new THREE.MeshStandardMaterial({ color: 0x4a9bff, emissive: 0x1a4aff, emissiveIntensity: 0.9, metalness: 0.4, roughness: 0.2 });
+  if (variant === 'gem' || variant === 'doublegem') {
+    // the Gem Master's hook (and the DOUBLE GEM HOOK you win from it): a blue crystal claw
     const core = new THREE.Mesh(GG.fCrystal, gemMat); core.scale.set(0.9, 0.9, 1.8); core.position.z = -0.05; h.add(core);
     for (let i = 0; i < 4; i++) {
       const arm = new THREE.Group(); arm.rotation.z = (i / 4) * TAU; h.add(arm);
@@ -174,6 +179,41 @@ export function makeHookHead(variant = 'normal') {
       const arm = new THREE.Group(); arm.rotation.z = (i / 3) * TAU; h.add(arm);
       const p = new THREE.Mesh(boxGeo, sparkMat); p.scale.set(0.014, 0.014, 0.1); p.position.set(0, 0.04, 0.02); p.rotation.x = -0.7; arm.add(p);
     }
+    return h;
+  }
+  if (variant === 'magma') {
+    // a lump of black rock with glowing lava cracks and molten prongs
+    const core = new THREE.Mesh(GG.fCrystal, magmaMat); core.scale.set(0.9, 0.9, 1.3); core.position.z = -0.04; h.add(core);
+    const glow = new THREE.Mesh(GG.fCrystal, lavaMat); glow.scale.set(0.5, 0.5, 1.5); glow.position.z = -0.05; h.add(glow);
+    for (let i = 0; i < 3; i++) {
+      const arm = new THREE.Group(); arm.rotation.z = (i / 3) * TAU; h.add(arm);
+      const p = new THREE.Mesh(boxGeo, lavaMat); p.scale.set(0.024, 0.024, 0.11); p.position.set(0, 0.045, 0.02); p.rotation.x = -0.75; arm.add(p);
+    }
+    return h;
+  }
+  if (variant === 'vine') {
+    // a green thorn with three leaves curling back
+    const core = new THREE.Mesh(GG.lCone, vineMat); core.scale.set(1.4, 1.2, 1.4); core.rotation.x = -Math.PI / 2; core.position.z = -0.05; h.add(core);
+    for (let i = 0; i < 3; i++) {
+      const arm = new THREE.Group(); arm.rotation.z = (i / 3) * TAU; h.add(arm);
+      const leaf = new THREE.Mesh(boxGeo, leafMat); leaf.scale.set(0.05, 0.008, 0.11); leaf.position.set(0, 0.04, 0.03); leaf.rotation.x = -0.6; arm.add(leaf);
+    }
+    return h;
+  }
+  if (variant === 'magnet') {
+    // a red horseshoe magnet with silver tips
+    for (const s of [-1, 1]) {
+      const leg = new THREE.Mesh(boxGeo, redMat); leg.scale.set(0.035, 0.035, 0.12); leg.position.set(s * 0.045, 0, -0.02); h.add(leg);
+      const tip = new THREE.Mesh(boxGeo, steelMat); tip.scale.set(0.037, 0.037, 0.035); tip.position.set(s * 0.045, 0, -0.095); h.add(tip);
+    }
+    const base = new THREE.Mesh(boxGeo, redMat); base.scale.set(0.125, 0.035, 0.035); base.position.z = 0.04; h.add(base);
+    return h;
+  }
+  if (variant === 'harpoon') {
+    // a long steel spear with barbs
+    const shaft = new THREE.Mesh(boxGeo, steelMat); shaft.scale.set(0.016, 0.016, 0.26); shaft.position.z = 0.04; h.add(shaft);
+    const tip = new THREE.Mesh(GG.cone, steelMat); tip.rotation.x = -Math.PI / 2; tip.position.z = -0.13; tip.scale.set(0.7, 1.2, 0.7); h.add(tip);
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(boxGeo, metalMat); b.scale.set(0.012, 0.012, 0.07); b.position.set(s * 0.02, 0, -0.07); b.rotation.y = -s * 0.6; h.add(b); }
     return h;
   }
   if (variant === 'lightrope') {
@@ -234,15 +274,15 @@ export function makeGun(withHand) {
   tank.position.set(0.078, 0.03, 0.02);
   g.add(tank);
   const heads = {};
-  for (const k of ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder']) heads[k] = makeHookHead(k);
+  for (const k of ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem']) heads[k] = makeHookHead(k);
   for (const k in heads) { heads[k].position.z = -0.38; heads[k].visible = k === 'normal'; g.add(heads[k]); }
-  heads.grabber.scale.setScalar(1.5);
+  heads.grabber.scale.setScalar(1.5); heads.doublegem.scale.setScalar(1.15);
   const head = heads.normal;
   // skins: striped sleeve for the Ground Grabber, a big grey spool for the Lightrope
   const sleeve = new THREE.Mesh(GG.sleeve, stripeMat); sleeve.rotation.x = Math.PI / 2; sleeve.visible = false; g.add(sleeve);
   const spool2 = new THREE.Mesh(GG.lSpool, greyMat); spool2.rotation.z = Math.PI / 2; spool2.position.set(0, 0.1, 0.04); spool2.visible = false; g.add(spool2);
   // coloured rings for the other hooks
-  const skinRing = { boomerang: orangeMat, frost: iceMat, warp: purpleMat, wind: windMat, thunder: boltMat };
+  const skinRing = { boomerang: orangeMat, frost: iceMat, warp: purpleMat, wind: windMat, thunder: boltMat, magma: lavaMat, vine: leafMat, magnet: redMat, harpoon: steelMat, doublegem: gemMat };
   const rings = [r1, r2], ringMat = r1.material;
   const muzzle = new THREE.Object3D();
   muzzle.position.z = -0.38;

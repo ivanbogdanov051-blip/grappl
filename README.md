@@ -26,6 +26,7 @@ Open the GitHub Pages link in Chrome or Edge (PC or Android) and press **📲 In
 | Jump | Space | JUMP |
 | Shoot hook → **Pull** | left click (or F) | SHOOT → PULL button |
 | Cancel hook | right click / Q | ✕ button |
+| Double Gem Hook: hook 2 (summon allies) | right click (Q still cancels) | 👥 HOOK 2 button |
 | Shop (when near one) | E | SHOP button |
 | Switch grappling hook | Tab / mouse wheel | 🪝 button |
 | Abilities | keys 1–9, 0, R, T Y U I O P G H J K, boss drops C V B N Z (or click the icons) | ability buttons at the bottom |
@@ -120,7 +121,7 @@ About 1 in 3 shops is a purple **PASSIVE SHOP** (purple roof, "PASSIVES" sign, p
 
 | Passive | Cost | Effect |
 |---|---|---|
-| 🏃 **RUNNER** | 2000 | Land on the ground while moving fast and you sprint at super speed (34+ m/s) for 2 seconds |
+| 🏃 **RUNNER** | 2000 | Land from a real jump or a grapple while moving fast and you sprint at super speed (34+ m/s) for 2 seconds. Let go of the keys and it stops |
 | 🦅 Double Jump | 1500 | Jump once more in mid-air |
 | 🧛 Lifesteal | 2500 | Heal 15% of all damage you deal |
 | 💰 Gold Rush | 1500 | +50% coins from everything |
@@ -147,6 +148,11 @@ About 1 in 3 shops is a purple **PASSIVE SHOP** (purple roof, "PASSIVES" sign, p
 | 💥 **Warp Blast** | 3500 | Warp Hook: an explosion where you left (20 dmg in 5 m) and half the recharge |
 | 🌪️ **Tailwind** | 3000 | Wind Hook: 3 dash charges, and each dash blasts enemies within 7 m away (12 dmg) |
 | ⛈️ **Storm Caller** | 3500 | Thunder Hook: lightning jumps to 6 enemies and stuns for 1.5 s |
+| 🌋 **Eruption** | 3500 | Magma Hook: hooking someone makes them erupt (25 dmg in 5 m) and they burn twice as long |
+| 🌳 **Overgrowth** | 3000 | Vine Hook: roots for 4 s and heals 20 HP per hit |
+| 🧿 **Polarity** | 3500 | Magnet Hook: homes in from a much wider angle, and the automatic yank deals double damage |
+| 🪡 **Barbed Harpoon** | 3500 | Harpoon Hook: everyone it pierces bleeds (30 extra dmg) and is dragged along to the wall it sticks in |
+| 👑 **Gem Army** | 5000 | Double Gem Hook: hook 2 summons 3 grapplers instead of 2, they last 45 s and hit twice as hard (up to 6 at once) |
 | 🏗️ **Structure Lifter** | 5000 | GROUND GRABBER upgrade: grabbing a building rips out the WHOLE structure (house, tower, windmill, castle…) in one go. Throw it: 60 damage and a 3 s stun to everyone it hits, and it lands as a solid building. Grab a thrown building again to pick the whole thing back up |
 
 ## Gems and grappling hooks
@@ -156,13 +162,18 @@ About 1 in 3 shops is a purple **PASSIVE SHOP** (purple roof, "PASSIVES" sign, p
 | Hook | Cost | Look | What it does |
 |---|---|---|---|
 | 🪝 Standard Hook | free | steel hook, blue glow | grapple, pull, yank |
-| 🟨 **GROUND GRABBER** | 💎 10 + 🪙 2500 | big striped yellow-and-black claw | Rips a big chunk out of whatever it hits (3.2 m holes, 3.8 m wall pieces): digs holes in the ground, tears pieces out of walls, uproots trees and boulders, picks up blocks. Click again to **throw** it: a yellow dotted arc and a ghost box show exactly where it will land. It **stuns** (2.2 s) and hurts whoever it hits, smashes through walls and lands as a solid block, so you can wall in your friends or build cover. Q puts it down in front of you. The crosshair turns yellow over things you can grab and red over things that won't come loose. With the **Structure Lifter** passive it picks up whole buildings. Its claw also stuns people it hits. It can't grapple you anywhere, and Snipe, Swap Shot, Hook Bomb, Super Leap shots, Explosive Hook, Burning Hook, Long Arm and Turbo Pull don't work with it. Nothing can be ripped out of the safe zone or shops. |
+| 🟨 **GROUND GRABBER** | 💎 10 + 🪙 2500 | big striped yellow-and-black claw | Rips a big chunk out of whatever it hits (3.2 m holes, 3.8 m wall pieces): digs holes in the ground, tears pieces out of walls, uproots trees and boulders, picks up blocks. Click again to **throw** it: a yellow dotted arc and a ghost box show exactly where it will land. It **stuns** (2.2 s) and hurts whoever it hits (bosses are too big to stun: they get **slowed down** to 40% speed for a few seconds instead, and **players get smashed far away**), smashes through walls and lands as a solid block, so you can wall in your friends or build cover. Q puts it down in front of you. The crosshair turns yellow over things you can grab and red over things that won't come loose. With the **Structure Lifter** passive it picks up whole buildings. Its claw also stuns people it hits (again: bosses are only slowed, players are knocked far away). It can't grapple you anywhere, and Snipe, Swap Shot, Hook Bomb, Super Leap shots, Explosive Hook, Burning Hook, Long Arm and Turbo Pull don't work with it. Nothing can be ripped out of the safe zone or shops. |
 | 🪢 **LIGHTROPE HOOK** | 💎 5 + 🪙 3500 | small grey hook, black prongs, thin loose rope | The rope is loose and holds on to anything until you **pull**. Hook a wall and swing like a pendulum. Hook an enemy or a player and they are tied to you: they can't get further away than the rope (a boss is too heavy and drags you instead). Click to pull: you zoom to the wall, or you yank them in and keep them on a short 4.5 m leash. Q lets go. Snipe doesn't work with it. |
 | 🪃 **BOOMERANG HOOK** | 💎 4 + 🪙 2000 | spinning orange-and-white curved blade | Thrown, not fired: it curves out and comes back to you, slicing through every enemy and player in its way (each one hit once, 1.1× hook damage). It scoops up coins and coin or gem bags and brings them back to you. Click to call it back early. It can't grapple you anywhere; Snipe, Swap Shot, Hook Bomb, Super Leap shots and Explosive Hook don't work with it. |
 | ❄️ **FROST HOOK** | 💎 6 + 🪙 3000 | icy blue crystal hook, frosted rope | Grapples like the Standard Hook, but whoever it hits is **frozen** for 2.5 s. Click again while it's still flying and it freezes right there into a 4 × 4 m **ice platform** you can stand on, and you stay hooked to it so you can pull yourself over. You can have 4 platforms at once and each one melts after 30 s. Snipe doesn't work with it. |
 | 🌀 **WARP HOOK** | 💎 8 + 🪙 4500 | purple ring with a glowing cyan portal | No pulling: wherever it lands you **teleport** there instantly and keep your speed. Tap again while the hook is still flying and you warp straight to it, even in mid-air. If it hits an enemy or a player, you **swap places** (they're stunned for 1 s; bosses are too heavy, so you land behind them). 1 s recharge. Snipe, Swap Shot and Super Leap shots don't work with it. |
-| 🌬️ **WIND HOOK** | 💎 6 + 🪙 3500 | white-and-teal fan hook | **Low gravity** while you hold it (you jump about twice as high and fall slowly). Shoot, then tap again while the hook is still flying for a **wind dash** toward it (2 charges, refilled on landing or every 1.6 s). Every enemy hit is a **swap attack**: you boost to them and they're flung to where you were. Still grapples walls. |
+| 🌬️ **WIND HOOK** | 💎 6 + 🪙 3500 | white-and-teal fan hook | **Low gravity** while you hold it (you jump about twice as high and fall slowly). Shoot, then tap again while the hook is still flying for a powerful **wind dash** toward it (48 m/s, 2 charges, refilled on landing or every 1.6 s). Every enemy hit is a **swap attack**: you boost to them and they're flung to where you were. Still grapples walls. |
 | ⚡ **THUNDER HOOK** | 💎 7 + 🪙 4000 | yellow zig-zag bolt, electric-blue prongs | Grapples like the Standard Hook but faster. Whoever it hits is shocked and the lightning **jumps to 3 more enemies** nearby (20 dmg each, short stun). |
+| 🔥 **MAGMA HOOK** | 💎 6 + 🪙 3500 | black rock with glowing lava prongs, orange-hot rope | Grapples like the Standard Hook. Whoever it hits is **set on fire** (40 extra dmg over 2.5 s), and every time it sticks into a wall or the ground it **splashes lava** that burns anyone standing next to that spot. |
+| 🌿 **VINE HOOK** | 💎 5 + 🪙 3000 | green thorn with curled leaves, a living vine | Grapples like the Standard Hook. Whoever it hits is **rooted** to the spot for 2 s (can't move or shoot), and every hit **heals you 8 HP**. Bosses only stay rooted for a moment. |
+| 🧲 **MAGNET HOOK** | 💎 7 + 🪙 4000 | red horseshoe magnet, silver tips | The hook **curves toward** the nearest enemy or player in front of you, so it's very hard to miss, and when it grabs someone it **yanks them straight to you** by itself. Still grapples walls. |
+| 🔱 **HARPOON HOOK** | 💎 8 + 🪙 4500 | long barbed steel spear on a thin cable | Twice as fast, 40% more reach, and it **pierces straight through every enemy and player** in its path (1.5× hook damage each) before it sticks into the wall behind them, where you can pull yourself over. |
+| 💎 **DOUBLE GEM HOOK** | 🏆 **win it by beating the GEM MASTER** | two big blue crystal claws, one in each hand | You hold **two hooks** and get **two buttons**. **HOOK 1** (click / HOOK 1 button): a huge gem hook that flies 1.8× faster, reaches further, pulls you harder, hits for **double damage** and adds a **random effect**: ⚡ shock (chains to 3 more), 💫 stun, 🔥 burn, ❄️ freeze, 💥 blast or 🩸 drain. **HOOK 2** (right-click / 👥 button): your other hand fires a hook that **summons 2 YELLOW GRAPPLERS** where it lands (5 s recharge). They fight on your side for 30 s (up to 4 at once): they hunt enemies, pull and swap them, follow you between islands, every kill they make counts as yours, and you can't hurt them. |
 
 Every hook has its own passive in the Passive Shop (it only works while that hook is equipped).
 
@@ -182,7 +193,7 @@ The 4 pillars on the spawn island each carry a glowing crystal. Rip all 4 off wi
 
 - **GEM MASTER**: a giant blue crystal cube with **2 massive blue grappling hooks** (2500 HP). Every few seconds it uses **any boss's ability**: Titan Slam, Thunder Strike, Meteor Storm, a Colossus boulder volley, Void Pulse, Frost Nova, Shadow Step, a Warden cage or a summon. When its hooks miss and hit the floor or a wall, a monster appears there (up to 6 at once).
 - When it dies it bursts into **10 GEM MONSTERS** that fire their hooks at very high speed.
-- Beat the Gem Master **and** all 10 Gem Monsters: **10 000 coins + 50 gems**, and you're sent back down to the spawn island.
+- Beat the Gem Master **and** all 10 Gem Monsters: **10 000 coins + 50 gems** and, the first time, the **💎 DOUBLE GEM HOOK**. Then you're sent back down to the spawn island.
 - Die and the Gem Master, its monsters and the rewards all disappear.
 
 ## Rare abilities (boss drops)

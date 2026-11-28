@@ -123,6 +123,13 @@ export const ENEMY_TYPES = {
     hookSpeed: 280, range: 150, cool: [0.7, 1.4], dmg: 1.2, bumpDmg: 8, bumpK: 1,
     w: { pull: 0.75, swap: 0.1, approach: 0.15 }, accuracy: 0.6, spawn: 0,
   },
+  // YOUR side: summoned by hook 2 of the DOUBLE GEM HOOK. They hunt enemies and follow you around.
+  ally: {
+    name: 'Your Grappler', color: 0xffd23a, scale: 1, hp: 140, reward: 0, walk: 6, run: 12.5,
+    hookSpeed: 150, range: 110, cool: [1.1, 2.1], dmg: 1.6, bumpDmg: 14, bumpK: 1.4,
+    w: { pull: 0.5, swap: 0.3, approach: 0.2 }, ally: true, spawn: 0,
+  },
 };
 export const ENEMY_KEYS = Object.keys(ENEMY_TYPES);
+export const SPAWN_KEYS = ENEMY_KEYS.filter((k) => !ENEMY_TYPES[k].ally);
 export const BOSS_KEYS = ENEMY_KEYS.filter((k) => ENEMY_TYPES[k].boss && !ENEMY_TYPES[k].superBoss);

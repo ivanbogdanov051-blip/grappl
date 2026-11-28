@@ -74,8 +74,8 @@ export class UI {
     if (v && this.g.input && this.g.input.resetTouch) this.g.input.resetTouch();
   }
 
-  setHook(st, kind = 'normal', held = false, air = false, windN = 0, warpCd = false) {
-    const key = st + kind + held + air + windN + warpCd;
+  setHook(st, kind = 'normal', held = false, air = false, windN = 0, warpCd = false, g2 = 0) {
+    const key = st + kind + held + air + windN + warpCd + '|' + g2;
     if (key === this._hs) return;
     this._hs = key;
     const b = $('btnShoot');
@@ -86,6 +86,20 @@ export class UI {
     b.classList.toggle('pull', pull || held || live);
     b.classList.toggle('busy', !held && !live && (st === 1 || st === 4));
     $('btnCancel').classList.toggle('hidden', !(st === 1 || pull || held));
+    // DOUBLE GEM HOOK: two buttons, one for each hand
+    const two = kind === 'doublegem';
+    if (two && st === 0) b.textContent = 'HOOK 1';
+    const b2 = $('btnHook2');
+    b2.classList.toggle('hidden', !two);
+    b2.classList.toggle('busy', g2 !== 0);
+    b2.querySelector('small').textContent = g2 > 0 ? g2 + ' s' : g2 < 0 ? '• • •' : 'HOOK 2';
+    let bar = $('hookBar');
+    if (!bar) { bar = document.createElement('div'); bar.id = 'hookBar'; bar.innerHTML = '<span id="hb1"></span><span id="hb2"></span>'; $('hud').appendChild(bar); }
+    bar.classList.toggle('hidden', !two || this.touch);
+    if (two) {
+      $('hb1').textContent = 'L-CLICK · 💎 HOOK 1'; $('hb1').classList.toggle('busy', st === 1 || st === 4);
+      $('hb2').textContent = g2 > 0 ? `R-CLICK · 👥 HOOK 2 (${g2} s)` : 'R-CLICK · 👥 HOOK 2'; $('hb2').classList.toggle('busy', g2 !== 0);
+    }
     const T = this.touch;
     let tip = ['', 'Hook flying…', T ? 'Hooked! Tap PULL to launch · ✕ to cancel' : 'Hooked! Click to PULL · Right-click / Q to cancel', T ? 'Got one! Tap YANK to pull them in' : 'Got one! Click to YANK them · Q to let go', ''][st] || '';
     if (light && st === 2) tip = T ? '🪢 Swinging on the rope · PULL to zoom in · ✕ lets go' : '🪢 Swing on the rope! Click to PULL yourself in · Q lets go';
@@ -94,6 +108,8 @@ export class UI {
     if (kind === 'wind' && st === 1) tip = windN ? `🌬️ Tap now: WIND DASH toward the hook (${windN} left)` : '🌬️ No dashes left: land to recharge';
     if (kind === 'warp' && st === 1) tip = '🌀 Tap now to WARP to the hook';
     if (kind === 'warp' && st === 0 && warpCd) tip = '🌀 Warp recharging…';
+    if (two && st === 0) tip = T ? '💎 HOOK 1: fast, strong, random effect · 👥 HOOK 2: summon your yellow grapplers' : '💎 Click: HOOK 1 (fast, strong, random effect) · Right-click: HOOK 2 (summons your yellow grapplers) · Q cancels';
+    if (kind === 'magnet' && st === 0) tip = '🧲 The hook curves toward whoever is in front of you';
     if (kind === 'boomerang' && st === 1) tip = T ? '🪃 Boomerang out! Tap CALL to bring it back' : '🪃 Boomerang out! Click to call it back early';
     if (kind === 'frost' && st === 1) tip = T ? '❄️ Tap ICE to freeze a platform right there' : '❄️ Click again to freeze an ICE PLATFORM right there';
     const what = held === 'struct' ? '🏗️ Holding a whole building' : '🟨 Holding a chunk';
@@ -275,13 +291,15 @@ export class UI {
         const owned = H.key === 'normal' || !!(g.save.hooks || {})[H.key];
         const row = document.createElement('div');
         row.className = 'upg hookrow hk-' + H.key;
-        const cost = H.key === 'normal' ? 'Free' : `💎 ${H.gems} + 🪙 ${H.cost}`;
+        const cost = H.key === 'normal' ? 'Free' : H.reward ? `<span class="hkreward">🏆 Beat the ${H.reward}</span>` : `💎 ${H.gems} + 🪙 ${H.cost}`;
         row.innerHTML = `<div class="uinfo"><div class="un">${H.icon} ${H.name} <span class="pips">${cost}</span></div><div class="ud"><i>${H.design}.</i> ${H.desc}${H.no ? `<br><span class="hkno">Doesn't work with: ${H.no}</span>` : ''}</div></div>`;
         const b = document.createElement('button');
         if (owned) {
           b.textContent = cur === H.key ? '✓ EQUIPPED' : 'EQUIP';
           b.disabled = cur === H.key;
           b.onclick = () => g.equipHook(H.key);
+        } else if (H.reward) {
+          b.textContent = '🔒 LOCKED'; b.disabled = true; b.title = `Beat the ${H.reward} to win it`;
         } else {
           b.textContent = 'BUY';
           b.disabled = (g.save.gems || 0) < H.gems || g.save.coins < H.cost;
