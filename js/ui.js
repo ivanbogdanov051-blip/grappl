@@ -91,6 +91,7 @@ export class UI {
     if (two && st === 0) b.textContent = 'HOOK 1';
     const b2 = $('btnHook2');
     b2.classList.toggle('hidden', !two);
+    $('touch').classList.toggle('twohook', two); document.body.classList.toggle('twohook', two); // HOOK 1 + HOOK 2 side by side, smaller
     b2.classList.toggle('busy', g2 !== 0);
     b2.querySelector('small').textContent = g2 > 0 ? g2 + ' s' : g2 < 0 ? '• • •' : 'HOOK 2';
     let bar = $('hookBar');
