@@ -2,6 +2,44 @@
 // If the host leaves, remaining peers race to claim the room id (host migration).
 /* global Peer */
 
+// ---- Connection helpers (make joining work on more networks) ----
+// STUN lets most home networks connect directly. Phones on mobile data, school/work Wi-Fi and strict
+// routers also need a TURN relay. Get a free one (20 GB/month) at https://www.metered.ca/tools/openrelay/
+// then paste your app's credentials URL below, e.g.
+//   'https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
+// You can also test one without editing code by adding ?turn=<that url> to the game link.
+const TURN_CREDENTIALS_URL = '';
+
+const STUN = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:global.stun.twilio.com:3478' },
+];
+
+let iceServersPromise = null;
+function getIceServers() {
+  if (iceServersPromise) return iceServersPromise;
+  iceServersPromise = (async () => {
+    let url = TURN_CREDENTIALS_URL;
+    try { url = new URLSearchParams(location.search).get('turn') || url; } catch (e) { /* ignore */ }
+    if (!url) return STUN;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 5000);
+      const res = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+      clearTimeout(t);
+      const turn = await res.json();
+      if (Array.isArray(turn) && turn.length) return [...STUN, ...turn];
+    } catch (e) { console.warn('[net] TURN credentials failed, using STUN only', e); }
+    return STUN;
+  })();
+  return iceServersPromise;
+}
+
+const JOIN_TIMEOUT = 15000; // mobile networks can take a while to find a route
+
 export class Net {
   constructor(handlers) {
     this.h = handlers;
@@ -12,9 +50,17 @@ export class Net {
     this.id = null;
     this.ready = false;
     this.room = null;
+    this.iceServers = STUN;
+    this.failedJoins = 0;
   }
-  start(room) { this.room = room; this.tryHost(); }
+  async start(room) {
+    this.room = room;
+    this.status('Connecting…');
+    this.iceServers = await getIceServers();
+    this.tryHost();
+  }
   status(s) { if (this.h.onStatus) this.h.onStatus(s); }
+  peerOpts() { return { debug: 1, config: { iceServers: this.iceServers } }; }
 
   cleanup() {
     this.ready = false;
@@ -28,12 +74,11 @@ export class Net {
 
   tryHost() {
     this.cleanup();
-    this.status('Connecting…');
-    const peer = new Peer(this.room, { debug: 1 });
+    const peer = new Peer(this.room, this.peerOpts());
     this.peer = peer;
     peer.on('open', (id) => {
       if (peer !== this.peer) return;
-      this.isHost = true; this.id = id; this.ready = true;
+      this.isHost = true; this.id = id; this.ready = true; this.failedJoins = 0;
       this.status('host');
       this.h.onReady(id);
     });
@@ -50,18 +95,24 @@ export class Net {
 
   joinAsClient() {
     this.cleanup();
-    const peer = new Peer({ debug: 1 });
+    this.status(this.failedJoins ? this.slowMsg() : 'Joining…');
+    const peer = new Peer(this.peerOpts());
     this.peer = peer;
     peer.on('open', (id) => {
       if (peer !== this.peer) return;
       this.id = id; this.isHost = false;
       const c = peer.connect(this.room, { reliable: true });
       this.hostConn = c;
-      const to = setTimeout(() => { if (!c.open && peer === this.peer) this.retryLater(); }, 9000);
+      const to = setTimeout(() => {
+        if (c.open || peer !== this.peer) return;
+        this.failedJoins++;
+        this.status(this.slowMsg());
+        this.retryLater();
+      }, JOIN_TIMEOUT);
       c.on('open', () => {
         clearTimeout(to);
         if (peer !== this.peer) return;
-        this.ready = true;
+        this.ready = true; this.failedJoins = 0;
         this.status('client');
         this.h.onReady(id);
       });
@@ -71,7 +122,7 @@ export class Net {
         this.ready = false;
         this.status('Host left – reconnecting…');
         this.h.onHostLost && this.h.onHostLost();
-        this.retryLater();
+        this.retryLater(true);
       });
       c.on('error', () => {});
     });
@@ -80,6 +131,13 @@ export class Net {
       if (err.type === 'peer-unavailable') this.retryLater(true);
       else this.fail(err);
     });
+  }
+
+  slowMsg() {
+    if (this.failedJoins < 2) return 'Still connecting…';
+    return this.iceServers.length > STUN.length
+      ? 'Can\'t reach the host – retrying…'
+      : 'Can\'t reach the host (your network may block it) – retrying…';
   }
 
   retryLater(fast) {
@@ -91,8 +149,9 @@ export class Net {
 
   fail(err) {
     console.warn('[net]', err.type, err);
-    this.status('Network problem: ' + err.type);
-    if (['network', 'server-error', 'socket-error', 'socket-closed', 'webrtc'].includes(err.type)) this.retryLater();
+    const msg = { network: 'No connection to the game server – retrying…', 'server-error': 'Game server busy – retrying…', 'socket-error': 'No connection to the game server – retrying…', 'socket-closed': 'Lost the game server – retrying…', 'browser-incompatible': 'This browser can\'t play online – try Chrome, Edge, Firefox or Safari' };
+    this.status(msg[err.type] || 'Network problem: ' + err.type + ' – retrying…');
+    if (err.type !== 'browser-incompatible') this.retryLater();
   }
 
   addClient(c) {

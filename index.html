@@ -13,7 +13,8 @@
   <meta name="apple-mobile-web-app-title" content="Sky Grapple" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="stylesheet" href="style.css" />
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- multiplayer library: if unpkg is blocked on a network, fall back to jsDelivr -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="document.write('<script src=&quot;https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js&quot;></script>')"></script>
   <script type="importmap">
     {
       "imports": {
