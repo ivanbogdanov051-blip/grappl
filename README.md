@@ -218,6 +218,10 @@ Killing a boss drops a golden gem with a gold light beam. Walk into it to unlock
 - **Create private room**: you get a 5-letter code. Click the room info at the top right to copy an invite link (`?room=CODE`).
 - The first player in a room hosts it. If the host leaves, another player takes over automatically.
 - You are blue, other players glow green (visible through walls and islands) and enemies are red. It's free-for-all with friendly fire.
+- **Finding each other:** a green 👤 arrow at the top points to the nearest player, and everyone far away has a green light beam over them. The richest player's beam is gold.
+- **Finding spawn:** once you leave the safe zone, a blue 🏠 SPAWN arrow appears, and a big blue beam with a SPAWN sign marks it from anywhere.
+- **Richest players:** a board at the top right ranks everyone by coins (then gems). The richest player gets a 👑 over their name.
+- **🎒 Drop & Give** (**Enter**, or the 🎒 button on phones): drop coins or gems in a bag in front of you, or give them straight to another player. You can't pick your own bag back up until you've stepped away from it. In the same panel, **📍 Find** makes the arrow follow one player. **🗑️ Drop** gets rid of a hook you don't want (tap twice); you can buy it again at any HOOK SHOP. The DOUBLE GEM HOOK prize can't be dropped.
 - It uses the free public PeerJS server and WebRTC. Several backup STUN servers are built in, and PeerJS falls back to a second CDN if unpkg is blocked.
 - **If some friends can't join** (stuck on "Joining…" / "Can't reach the host"): they're probably on mobile data, school/work Wi-Fi or a strict router, which needs a **TURN relay**. Make a free account at [metered.ca Open Relay](https://www.metered.ca/tools/openrelay/) (20 GB/month free), copy your app's credentials URL (`https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=...`) into `TURN_CREDENTIALS_URL` at the top of `js/net.js` and upload again. You can test one first by adding `?turn=<that url>` to the game link. Everyone (host too) gets it automatically.
 

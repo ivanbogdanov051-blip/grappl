@@ -21,6 +21,7 @@ import { Grab } from './grab.js';
 import { SuperBoss, ARENA } from './superboss.js';
 import { applyTether } from './entity.js';
 import { ENEMY_TYPES, ENEMY_KEYS, BOSS_KEYS } from './enemytypes.js';
+import { Social } from './social.js';
 
 window.__errs = [];
 addEventListener('error', (e) => window.__errs.push(String(e.message)));
@@ -106,7 +107,7 @@ class Game {
     this.crossT = 0; this.shopT = 0; this.roomLabel = '';
 
     this.world.preload(SPAWN, 1);
-    this.addBeacon();
+    this.social = new Social(this); // spawn beacon + arrow, player finder, richest board, 🎒 drop / give
     this.player.respawn();
     this.save.abil = this.save.abil || {};
     this.save.hidden = this.save.hidden || {};
@@ -183,15 +184,6 @@ class Game {
     this.rope2 = new SagRope(0x2a6bff, 0.055); this.scene.add(this.rope2.mesh);
     this.recoil2 = 0;
   }
-  addBeacon() {
-    const top = this.world.spawnTop();
-    const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 1.6, 700, 16, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x66bbff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })
-    );
-    beam.position.set(SPAWN.x, top + 380, SPAWN.z);
-    this.scene.add(beam);
-  }
   resize() {
     this.renderer.setSize(innerWidth, innerHeight);
     if (this.composer) this.composer.setSize(innerWidth, innerHeight);
@@ -265,8 +257,18 @@ class Game {
     if (document.pointerLockElement) document.exitPointerLock();
     this.ui.openShop();
   }
+  // 🎒 drop / give panel (Enter, or the 🎒 button on phones). It reuses shopOpen so the game ignores aiming while it's up
+  toggleBag() {
+    if (!this.running) return;
+    if (this.shopOpen) { if (this.bagOpen) this.closeShop(); return; }
+    if (this.player.dead) return;
+    this.shopOpen = true; this.bagOpen = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.social.show();
+  }
   closeShop() {
     this.shopOpen = false;
+    if (this.bagOpen) { this.bagOpen = false; this.social.hide(); }
     this.ui.closeShop();
     if (!isTouch) this.input.lock();
   }
@@ -308,7 +310,7 @@ class Game {
     this.gun.setVariant(key);
     this.ui.hookLabel(key, this.ownedHooks().length);
     if (!quiet) { const H = HOOK_DEF[key]; this.ui.toast(`${H.icon} ${H.name} equipped`); this.sfx.cancel(); }
-    if (this.shopOpen) this.ui.renderShop();
+    if (this.shopOpen && !this.bagOpen) this.ui.renderShop();
   }
   cycleHook() {
     if (!this.running || this.shopOpen) return;
@@ -832,7 +834,9 @@ class Game {
       b.g.children[0].rotation.y += dt;
       b.g.position.set(b.pos.x, b.pos.y + Math.abs(Math.sin(this.time * 3)) * 0.25, b.pos.z);
       const reach = p.has('coinmagnet') ? 12 : 2.6;
-      if (!p.dead && p.pos.distanceTo(b.pos) < reach) {
+      const bd = p.pos.distanceTo(b.pos);
+      if (b.mine && bd > reach + 1.5) b.mine = false; // a bag you dropped: walk away first, then you can grab it back
+      if (!p.dead && !b.mine && bd < reach) {
         if (b.kind === 'gem') { this.addGems(b.n); this.ui.toast(`💎 Picked up ${b.n} gems! Spend them at a HOOK SHOP`); }
         else { this.save.coins += b.n; this.persist(); this.ui.toast(`💰 Picked up ${b.n} coins!`); }
         this.sfx.buy(); this.sfx.coin();
@@ -1366,6 +1370,7 @@ class Game {
           if (this.editLog.length && this.net) this.net.send({ t: 'wlog', ops: this.editLog.slice(-400) });
         }
         r.applyPlayer(ps);
+        r.coins = Math.max(0, Math.floor(Number(ps.c) || 0)); r.gems = Math.max(0, Math.floor(Number(ps.gm) || 0));
         const seen = new Set();
         for (const es of m.e || []) {
           const id = es[0];
@@ -1388,12 +1393,13 @@ class Game {
         break;
       }
       case 'kill': this.handleKill(m); break;
-      case 'bag': if (!this.bags.some((b) => b.id === m.id) && isFinite(m.x) && m.n > 0) this.dropCoinBag(new THREE.Vector3(m.x, m.y, m.z), Math.min(m.k === 'gem' ? 50 : 1e7, Math.floor(m.n)), String(m.id), true, m.k === 'gem' ? 'gem' : 'coin'); break;
+      case 'bag': if (!this.bags.some((b) => b.id === m.id) && isFinite(m.x) && m.n > 0) this.dropCoinBag(new THREE.Vector3(m.x, m.y, m.z), Math.min(m.k === 'gem' ? 1e5 : 1e8, Math.floor(m.n)), String(m.id), true, m.k === 'gem' ? 'gem' : 'coin'); break;
       case 'wed': this.remoteEdit(m.op); break;
       case 'wlog': if (Array.isArray(m.ops)) for (const op of m.ops.slice(0, 600)) this.remoteEdit(op); break;
       case 'throw': if (m.owner !== this.player.id) this.grab.fromNet(m); break;
       case 'bagTake': { const b = this.bags.find((x) => x.id === m.id); if (b) this.removeBag(b); break; }
       case 'leave': this.removeOwner(m.id); break;
+      case 'gift': this.social.onGift(m); break;
     }
   }
   sendState() {
@@ -1404,6 +1410,7 @@ class Game {
       vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r2(p.yaw), pt: r2(p.pitch),
       hp: Math.round(p.hp), mh: this.stats.health, d: p.dead ? 1 : 0,
       hs: h.state, hx: r2(h.pos.x), hy: r2(h.pos.y), hz: r2(h.pos.z), hk: HOOK_KINDS.indexOf(this.hookKind()),
+      c: this.save.coins, gm: this.save.gems || 0,
     };
     const es = [];
     for (const e of this.enemies) {
@@ -1603,6 +1610,7 @@ class Game {
     if (this.hudT <= 0) {
       this.hudT = 0.1;
       ui.hud(p, this);
+      this.social.update(0.1);
       let boss = null, bd = 220;
       for (const e of this.enemies) if (e.T.boss && !e.dead) { const d = e.pos.distanceTo(p.pos); if (d < bd) { bd = d; boss = e; } }
       for (const r of this.remotes.values()) if (r.T && r.T.boss && !r.dead) { const d = r.pos.distanceTo(p.pos); if (d < bd) { bd = d; boss = r; } }

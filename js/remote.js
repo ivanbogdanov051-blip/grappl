@@ -51,7 +51,7 @@ export class Remote {
     this.dead = !!s.d;
     this.setHook(s.hs, s.hx, s.hy, s.hz);
     this.setHookKind(HOOK_KINDS[s.hk | 0] || 'normal');
-    if (s.n && s.n !== this.name) { this.name = s.n; this.model.setName(s.n); }
+    if (s.n && s.n !== this.name) { this.name = s.n; this._label = s.n; this.model.setName(s.n); }
     this.seen();
   }
   applyEnemy(a) {
