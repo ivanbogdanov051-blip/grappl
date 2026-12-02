@@ -1609,6 +1609,12 @@ export class World {
         holder.position.set(S.x, S.y + 7.4, S.z + 0.2); holder.userData.y = S.y + 7.4;
         group.add(holder); crystals.push(holder);
       }
+      if (S.rare) {
+        // a tall DARK beam (with a faint purple core) you can spot from far away. Still no arrow points here
+        const dark = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 700, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x14052a, transparent: true, opacity: 0.6, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 700, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x8a3cff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+        for (const m of [dark, core]) { m.position.set(S.x, S.y + 354, S.z + 0.2); group.add(m); disp.push(m.geometry, m.material); }
+      }
       sign.position.set(S.x, S.y + 4.6, S.z + 0.2);
       group.add(sign);
       disp.push(sign.material.map, sign.material);

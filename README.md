@@ -214,7 +214,7 @@ Killing a boss drops a golden gem with a gold light beam. Walk into it to unlock
 
 ## ✦ The secret RARE SHOP
 
-About 1 in 8 shops is a **RARE SHOP**: a dark purple roof with gold stripes, a crowned keeper, a floating black-and-purple claw and a gold "✦ RARE SHOP ✦" sign. **No arrow ever points to it**, so you have to stumble on it (remember where it is!). Everything here is sold **only** in this shop and costs coins **and** gems:
+About 1 in 8 shops is a **RARE SHOP**: a dark purple roof with gold stripes, a crowned keeper, a floating black-and-purple claw, a gold "✦ RARE SHOP ✦" sign and a tall **dark beam** (with a faint purple core) going up into the sky. **No arrow ever points to it**: look around for the dark beam. Everything here is sold **only** in this shop and costs coins **and** gems:
 
 | | Item | Price | What it does |
 |---|---|---|---|
