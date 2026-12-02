@@ -748,6 +748,7 @@ function makeGeos() {
     coin: new THREE.CylinderGeometry(0.5, 0.5, 0.12, 18).rotateX(Math.PI / 2),
     crystal: new THREE.OctahedronGeometry(1, 0),
     bowl: new THREE.SphereGeometry(1, 22, 8, 0, TAU, Math.PI / 2, Math.PI / 2),
+    crater: new THREE.SphereGeometry(1, 40, 12, 0, TAU, Math.PI / 2 + Math.asin(CRATER_UP), Math.PI / 2 - Math.asin(CRATER_UP)),
     beam: new THREE.ConeGeometry(2.2, 40, 16, 1, true).rotateX(-Math.PI / 2).translate(0, 0, 20),
   };
 }
@@ -819,6 +820,8 @@ function boxPush(e, b, h, r, wasGround, I) {
   }
 }
 // box minus a cut-out box -> up to 6 leftover boxes (tiny slivers are dropped) plus the cut piece
+// a crater's sphere centre sits this far (x its radius) above the ground: a wide, shallow bowl
+const CRATER_UP = 0.55;
 function subtractBox(b, cx0, cx1, cy0, cy1, cz0, cz1) {
   const bx0 = b.x - b.sx / 2, bx1 = b.x + b.sx / 2, by0 = b.y - b.sy / 2, by1 = b.y + b.sy / 2, bz0 = b.z - b.sz / 2, bz1 = b.z + b.sz / 2;
   const ix0 = Math.max(bx0, cx0), ix1 = Math.min(bx1, cx1), iy0 = Math.max(by0, cy0), iy1 = Math.min(by1, cy1), iz0 = Math.max(bz0, cz0), iz1 = Math.min(bz1, cz1);
@@ -1151,6 +1154,7 @@ export class World {
       else { this.placedGroup.remove(b.mesh); b.mesh.geometry.dispose(); }
       return { sx: b.sx, sy: b.sy, sz: b.sz, look: b.look === 'struct' ? 'box' : b.look, color: b.color, surf: b.surf };
     }
+    if (op.o === 'crater') return this.crater(op), null;
     if (op.o === 'lift') {
       const I = this.islandById(op.I);
       if (!I) return null;
@@ -1167,7 +1171,7 @@ export class World {
       const m = new THREE.Mesh(this.geos.bowl, this.mats.bowl);
       m.position.set(h.x, h.y, h.z); m.scale.setScalar(h.r); m.receiveShadow = true;
       this.holeGroup.add(m); h.mesh = m;
-      if (this.holes.length > 400) { const old = this.holes.shift(); old.I.holes.splice(old.I.holes.indexOf(old), 1); this.holeGroup.remove(old.mesh); }
+      this.trimHoles();
       this.holeT = 0;
       const rock = I.kind === 'rock';
       const ps = Math.min(3, h.r * 0.84);
@@ -1204,6 +1208,83 @@ export class World {
       return { sx: thinX ? p.sz : p.sx, sy: p.sy, sz: thinX ? p.sx : p.sz, look: 'box', color: p.color, surf: p.surf };
     }
     return null;
+  }
+  trimHoles() {
+    while (this.holes.length > 400) {
+      const old = this.holes.shift();
+      for (const J of old.Is || [old.I]) { const k = J.holes.indexOf(old); if (k >= 0) J.holes.splice(k, 1); }
+      this.holeGroup.remove(old.mesh);
+    }
+  }
+  // CRATER (nuke, orbital strike, meteors, bombs...): blows a bowl out of every island it touches (if it went off
+  // on the ground) and wrecks everything inside the blast: buildings, trees, rocks, thrown blocks.
+  // Spawn, the safe zone and shops are protected. Deterministic, so every player gets the same result.
+  crater(op) {
+    const x = +op.x, y = +op.y, z = +op.z, r = Math.min(30, +op.r);
+    if (![x, y, z, r].every(isFinite) || r <= 0) return;
+    const islands = [...this.islandsNear(x, z, r)].filter((I) => I.kind !== 'spawn' && Math.abs(I.y - y) < 80 + r);
+    // 1. the hole in the ground
+    if (op.g) {
+      const ok = islands.filter((I) => !(I.shop && Math.hypot(I.shop.x - x, I.shop.z - z) < r + 6));
+      if (ok.length) {
+        const h = { x, y: y + r * CRATER_UP, z, r, I: ok[0], Is: ok };
+        for (const I of ok) I.holes.push(h);
+        this.holes.push(h);
+        const m = new THREE.Mesh(this.geos.crater, this.mats.bowl);
+        m.position.set(h.x, h.y, h.z); m.scale.setScalar(r); m.receiveShadow = true;
+        this.holeGroup.add(m); h.mesh = m;
+        this.trimHoles();
+        this.holeT = 0;
+      }
+    }
+    // 2. everything inside the blast
+    const r2 = r * r, d2 = (px, py, pz) => (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2;
+    for (const I of islands) {
+      this.getData(...String(I.id).split('_').slice(0, 2).map(Number)).modded = true;
+      for (const t of I.trees) {
+        if (t.gone || d2(t.x, t.y + 1, t.z) > r2) continue;
+        t.gone = true;
+        if (t._tm) { t._tm.setMatrixAt(t._ti, _zero); t._tm.instanceMatrix.needsUpdate = true; }
+        if (t._lm) { for (let k = 0; k < 3; k++) t._lm.setMatrixAt(t._li + k, _zero); t._lm.instanceMatrix.needsUpdate = true; }
+      }
+      for (const b of I.rocks) {
+        if (b.gone || d2(b.x, b.y, b.z) > r2) continue;
+        b.gone = true;
+        if (b._rm) { b._rm.setMatrixAt(b._ri, _zero); b._rm.instanceMatrix.needsUpdate = true; }
+      }
+      // walls: whole pieces near the middle are gone, pieces further out get a big chunk blown out of them
+      let changed = false;
+      const boxes = [], cut = r * 0.6;
+      for (const b of I.boxes) {
+        if (b.noGrab) { boxes.push(b); continue; }
+        if (d2(b.x, b.y, b.z) < r2 * 0.5) { changed = true; continue; }
+        const res = subtractBox(b, x - cut, x + cut, y - cut, y + r * 0.9, z - cut, z + cut);
+        if (res) { changed = true; boxes.push(...res.rest.filter((q) => q.sx > 0.05 && q.sy > 0.05 && q.sz > 0.05)); } else boxes.push(b);
+      }
+      const nd = I.decoBoxes.length;
+      I.decoBoxes = I.decoBoxes.filter((b) => d2(b.x, b.y, b.z) > r2 * 0.7);
+      if (nd !== I.decoBoxes.length) changed = true;
+      if (changed) {
+        I.boxes = boxes;
+        // a building with no walls left loses its roof and decorations too
+        const left = new Set(I.boxes.map((b) => b.st).filter((s) => s !== undefined));
+        for (const dd of I.deco) {
+          if (dd.gone) continue;
+          if ((dd.st !== undefined && !left.has(dd.st)) || d2(dd.x, dd.y, dd.z) < r2 * 0.6) {
+            dd.gone = true; dd.hidden = true;
+            if (dd._objs) for (const ob of dd._objs) ob.visible = false;
+          }
+        }
+        this.rebuildStruct(I);
+      }
+    }
+    // thrown blocks and buildings
+    const grps = new Set();
+    for (const b of [...this.placed]) {
+      if (d2(b.x, b.y, b.z) > r2 * 0.8) continue;
+      if (b.grp) grps.add(b.grp.id); else this.applyOp({ o: 'unplace', pid: b.id });
+    }
+    for (const id of grps) this.applyOp({ o: 'unplace', pid: id, all: 1 });
   }
   // a thrown piece came to rest: it becomes a solid block
   place(op) {

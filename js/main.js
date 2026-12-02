@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Grass, Dust, HOLES } from './realism.js';
-import { World, SPAWN, CHUNK, KILL_Y, inSafeZone } from './world.js';
+import { World, SPAWN, CHUNK, KILL_Y, inSafeZone, SAFE_RADIUS } from './world.js';
 import { Player, HOOK, MODE_HOOK } from './player.js';
 import { Enemy } from './enemy.js';
 import { Remote } from './remote.js';
@@ -355,6 +355,7 @@ class Game {
     if (this.editLog.length > 600) this.editLog.shift();
     if (op.o === 'place') this.grab.landedRemote(op.pid);
     this.world.applyOp(op);
+    if (op.o === 'crater' && [op.x, op.y, op.z, op.r].every((v) => isFinite(+v))) this.craterFx(+op.x, +op.y, +op.z, Math.min(30, +op.r));
     const at = op.o === 'dig' ? [op.x, op.y, op.z] : op.o === 'cut' && Array.isArray(op.c) ? op.c : null;
     if (at && at.every(isFinite)) { _v.set(+at[0], +at[1], +at[2]); if (_v.distanceTo(this.player.pos) < 120) this.particles.burst(_v, 0x8a7a66, 16, 7, 0.3); }
   }
@@ -420,20 +421,20 @@ class Game {
     if (hitEnemies) { for (const e of this.enemies) hit(e); for (const r of this.remotes.values()) if (r.kind === 'enemy') hit(r); }
   }
   ownerOf(ent) { return { id: ent.id, name: ent === this.player ? this.name : ent.name, enemy: ent !== this.player }; }
-  addStrike(pos, delay, R, DMG, ownerEnt, fromEnemy, fire = false) {
+  addStrike(pos, delay, R, DMG, ownerEnt, fromEnemy, fire = false, crater = 0) {
     const gy = this.world.groundAt(pos.x, pos.y + 3, pos.z);
     const y = gy !== null && pos.y - gy < 8 ? gy : pos.y;
     const ring = new THREE.Mesh(this.fxGeo.ring, new THREE.MeshBasicMaterial({ color: fromEnemy ? 0xff3030 : fire ? 0xffa040 : 0x66ccff, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.scale.setScalar(R); ring.position.set(pos.x, y + 0.2, pos.z);
     this.scene.add(ring);
-    this.strikes.push({ pos: new THREE.Vector3(pos.x, y + 1, pos.z), t: delay, R, DMG, owner: this.ownerOf(ownerEnt), fromEnemy, fire, ring, bolt: null, bt: 0 });
+    this.strikes.push({ pos: new THREE.Vector3(pos.x, y + 1, pos.z), t: delay, R, DMG, owner: this.ownerOf(ownerEnt), fromEnemy, fire, ring, bolt: null, bt: 0, crater });
   }
   // ---------------- round 5: new enemy powers + abilities
   meteorRain(ownerEnt, at, n, spread, fromEnemy) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, r = i === 0 ? 0 : Math.sqrt(Math.random()) * spread;
       const q = new THREE.Vector3(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r);
-      this.addStrike(q, 0.9 + i * 0.18, fromEnemy ? 4.5 : 5, fromEnemy ? 24 : 30, ownerEnt, fromEnemy, true);
+      this.addStrike(q, 0.9 + i * 0.18, fromEnemy ? 4.5 : 5, fromEnemy ? 24 : 30, ownerEnt, fromEnemy, true, fromEnemy ? 0 : 3.5);
     }
     this.sfx.near('zip', ownerEnt.pos);
   }
@@ -516,11 +517,11 @@ class Game {
     this.sfx.thunk();
   }
   nuke(p, at) {
-    this.addStrike(at, 2.2, 24, 160, p, false, true);
+    this.addStrike(at, 2.2, 24, 160, p, false, true, 26);
     // aftershock: a ring of meteors right after the main blast
     for (let i = 0; i < 10; i++) {
       const ang = (i / 10) * TAU + Math.random() * 0.4, r = 10 + Math.random() * 12;
-      this.addStrike(new THREE.Vector3(at.x + Math.cos(ang) * r, at.y, at.z + Math.sin(ang) * r), 2.45 + i * 0.12, 5, 30, p, false, true);
+      this.addStrike(new THREE.Vector3(at.x + Math.cos(ang) * r, at.y, at.z + Math.sin(ang) * r), 2.45 + i * 0.12, 5, 30, p, false, true, 4);
     }
     this.ui.toast('☢️ NUKE INCOMING!');
     this.sfx.parry();
@@ -716,6 +717,7 @@ class Game {
           this.scene.add(s.bolt);
           s.bt = 0.3;
           this.blast(s.pos, s.owner, s.R, s.DMG, true, !s.fromEnemy, 1.2);
+          if (s.crater && !s.fromEnemy && s.owner.id === p.id) this.crater(s.pos, s.crater);
           this.particles.burst(s.pos, s.fire ? 0xff8a3a : 0xbfe4ff, 30, 14, 0.25);
           if (s.fire) this.particles.burst(s.pos, 0x3a2a2a, 14, 8, 0.4);
           if (s.R >= 20) {
@@ -812,6 +814,7 @@ class Game {
       }
       if (boom) {
         this.blast(m.pos, m.owner, m.R || 4.5, m.DMG || 30, true, true);
+        if (m.R >= 6 && m.owner.id === this.player.id) this.crater(m.pos, 3.5);
         this.particles.burst(m.pos, 0xffb020, 16, 9, 0.25);
         this.sfx.near('thunk', m.pos);
         this.scene.remove(m.mesh); m.mesh.material.dispose();
@@ -1089,9 +1092,30 @@ class Game {
     this.particles.burst(at, 0xffb020, 34, 16, 0.45);
     this.particles.burst(at, 0xff4a1a, 22, 11, 0.35);
     this.particles.burst(at, 0x3a3a3a, 18, 7, 0.5);
+    if (p === this.player) this.crater(at, 3);
     const dp = at.distanceTo(p.pos);
     if (dp < 40) this.shake(0.8 * (1 - dp / 40) + 0.2);
     this.sfx.thunk(); this.sfx.hurt(); this.sfx.hit();
+  }
+  // strong weapons blow craters into islands and wreck buildings. Sent to everyone as a world edit.
+  crater(at, r) {
+    if (!at || !(r > 0)) return;
+    // never inside the safe zone: shrink the crater so it stops at the edge
+    const ds = Math.hypot(at.x - SPAWN.x, at.z - SPAWN.z);
+    if (at.y > SPAWN.y - 30 - r && at.y < SPAWN.y + 90 + r && ds < SAFE_RADIUS + r) { r = Math.min(r, ds - SAFE_RADIUS); if (r < 2) return; }
+    const gy = this.world.groundAt(at.x, at.y + 3, at.z);
+    const ground = gy !== null && at.y - gy <= Math.max(3, r * 0.5); // went off on (or right above) the ground
+    const y = ground ? gy : at.y;
+    this.edit({ o: 'crater', x: +at.x.toFixed(2), y: +y.toFixed(2), z: +at.z.toFixed(2), r: +r.toFixed(1), g: ground ? 1 : 0 });
+    this.craterFx(at.x, y, at.z, r);
+  }
+  craterFx(x, y, z, r) {
+    if (_v.set(x, y, z).distanceTo(this.player.pos) > 250) return;
+    const n = Math.min(6, Math.ceil(r / 4));
+    for (let k = 0; k < n; k++) {
+      _w.set(x + (Math.random() - 0.5) * r, y + 0.5 + Math.random() * r * 0.3, z + (Math.random() - 0.5) * r);
+      this.particles.burst(_w, k % 2 ? 0x6e5136 : 0x8a7a66, 16 + r * 2, 6 + r * 0.6, 0.5);
+    }
   }
   shockwave(p, R = 14, DMG = 20, KM = 1) {
     const c = p.pos;

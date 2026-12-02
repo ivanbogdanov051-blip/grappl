@@ -212,6 +212,22 @@ Killing a boss drops a golden gem with a gold light beam. Walk into it to unlock
 | X | 🪨 Boulder Toss: rip a boulder out of the ground and hurl it where you aim, up to 45 damage and a 2 s stun; it lands as a block | 9 s | Stone Colossus |
 | \\ | ⛓️ Stone Cage: lock the enemy you aim at (or the nearest within 50 m) in a stone cage for 10 s | 16 s | The Warden |
 
+## 💥 Craters and destruction
+
+Strong weapons blow **craters** into sky islands and **wreck buildings**: walls near the blast are gone, walls further out get big chunks blown out of them, and trees, rocks and thrown blocks inside it are destroyed. A big enough crater can go all the way through a thin island, so you fall through. Every player sees the same craters, including players who join later.
+
+| Weapon | Crater |
+|---|---|
+| ☢️ NUKE | **26 m**, about 12 m deep (+ small craters from its meteor ring) |
+| 🛰️ ORBITAL STRIKE | **20 m**, about 9 m deep |
+| ⚡ Thunder Strike | 4 m |
+| ☄️ Meteor Storm | 3.5 m per meteor |
+| 🎆 Missile Barrage | 3.5 m per missile |
+| 💣 Hook Bomb | 3 m |
+| ☄️ OMEGA HOOK | 2.6 m on every hit |
+
+Explosions in mid-air don't dig a hole but still wreck any building they hit. The spawn island, the safe zone and shops can't be damaged: a crater near the safe zone shrinks so it stops at the edge.
+
 ## ✦ The secret RARE SHOP
 
 About 1 in 8 shops is a **RARE SHOP**: a dark purple roof with gold stripes, a crowned keeper, a floating black-and-purple claw, a gold "✦ RARE SHOP ✦" sign and a tall **dark beam** (with a faint purple core) going up into the sky. **No arrow ever points to it**: look around for the dark beam. Everything here is sold **only** in this shop and costs coins **and** gems:

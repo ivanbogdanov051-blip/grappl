@@ -268,7 +268,7 @@ export class Player {
         let pt = wh ? wh.point.clone() : o.clone().addScaledVector(f, 60);
         const eh = g.hitTestEntities(o, f, wh ? wh.dist : 120, this.id, false);
         if (eh) pt = o.clone().addScaledVector(f, eh.dist);
-        g.addStrike(pt, 0.45, 7, 45, this, false);
+        g.addStrike(pt, 0.45, 7, 45, this, false, false, 4);
         break;
       }
       case 'blackhole': {
@@ -538,7 +538,7 @@ export class Player {
         let pt = wh ? wh.point.clone() : o.clone().addScaledVector(f, 120);
         const eh = g.hitTestEntities(o, f, wh ? wh.dist : 250, this.id, false);
         if (eh) pt = o.clone().addScaledVector(f, eh.dist);
-        g.addStrike(pt, 1.2, 18, 150, this, false, false);
+        g.addStrike(pt, 1.2, 18, 150, this, false, false, 20);
         g.sfx.parry(); g.ui.toast('🛰️ ORBITAL STRIKE incoming!');
         break;
       }
@@ -767,6 +767,7 @@ export class Player {
   omegaBlast(at) {
     const g = this.game;
     g.blast(at.clone(), g.ownerOf(this), 6, 35, true, true, 1.3);
+    g.crater(at.clone(), 2.6);
     g.particles.burst(at, 0xb07aff, 30, 13, 0.35); g.particles.burst(at, 0xffe14a, 16, 9, 0.3); g.particles.burst(at, 0x1a1a1a, 10, 6, 0.45);
     g.sfx.near('thunk', at);
     if (at.distanceTo(this.pos) < 30) g.shake(0.3);
