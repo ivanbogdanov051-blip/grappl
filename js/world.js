@@ -211,8 +211,8 @@ function buildShop(I, r, x, z) {
   // (decided from its position so every player gets the same world)
   const hv = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
   const passive = hv < 0.34, hook = !passive && hv < 0.52;
-  // about 1 in 30 shops is the secret RARE SHOP: no arrow ever points to it, you have to stumble on it
-  const rare = !passive && !hook && hv < 0.553;
+  // about 1 in 8 shops is the secret RARE SHOP: no arrow ever points to it, you have to stumble on it
+  const rare = !passive && !hook && hv < 0.645;
   const n0 = I.boxes.length;
   const base = groundMin(I, x, z, 4.5, 3.5) - 0.2;
   addBox(I, x, base, z, 9, 0.4, 7, 0x8d6b48);
