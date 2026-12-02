@@ -31,8 +31,8 @@ const TAU = Math.PI * 2;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const SAVE_KEY = 'skygrapple_save_v1';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
-const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem'];
-const ROPE_STYLE = { normal: [0x23262b, 0.03], grab: [0x1a1a1a, 0.055], light: [0xcfd3d8, 0.016], frost: [0x9fe0ff, 0.026], warp: [0x9b6bff, 0.014], wind: [0xc8fff0, 0.018], thunder: [0xffe14a, 0.022], magma: [0xff5a1a, 0.03], vine: [0x3f8a32, 0.036], magnet: [0xb02020, 0.02], harpoon: [0x8d939a, 0.016], gem: [0x2a6bff, 0.055] };
+const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem', 'zipline', 'omega'];
+const ROPE_STYLE = { normal: [0x23262b, 0.03], grab: [0x1a1a1a, 0.055], light: [0xcfd3d8, 0.016], frost: [0x9fe0ff, 0.026], warp: [0x9b6bff, 0.014], wind: [0xc8fff0, 0.018], thunder: [0xffe14a, 0.022], magma: [0xff5a1a, 0.03], vine: [0x3f8a32, 0.036], magnet: [0xb02020, 0.02], harpoon: [0x8d939a, 0.016], gem: [0x2a6bff, 0.055], zip: [0x5ff2ff, 0.014], omega: [0x7a3cff, 0.04] };
 
 function loadSave() {
   const def = { name: '', coins: 0, up: {}, abil: {}, quality: isTouch ? 'low' : 'high' };
@@ -169,7 +169,7 @@ class Game {
     this.gun.group.scale.setScalar(0.72);
     this.gunScene.add(this.gun.group);
     this.hookMeshes = {};
-    for (const [k, sc] of [['normal', 2.2], ['grabber', 3.4], ['lightrope', 1.6], ['boomerang', 4.2], ['frost', 2.4], ['warp', 3], ['wind', 2.6], ['thunder', 2.4], ['magma', 2.6], ['vine', 2.4], ['magnet', 2.8], ['harpoon', 2.6], ['doublegem', 5]]) {
+    for (const [k, sc] of [['normal', 2.2], ['grabber', 3.4], ['lightrope', 1.6], ['boomerang', 4.2], ['frost', 2.4], ['warp', 3], ['wind', 2.6], ['thunder', 2.4], ['magma', 2.6], ['vine', 2.4], ['magnet', 2.8], ['harpoon', 2.6], ['doublegem', 5], ['zipline', 2.6], ['omega', 3.2]]) {
       const m = makeHookHead(k); m.scale.setScalar(sc); m.visible = false;
       this.scene.add(m); this.hookMeshes[k] = m;
     }
@@ -288,8 +288,8 @@ class Game {
   }
   buyPassive(key) {
     const P = PASSIVE[key];
-    if (!P || this.save.passive[key] || this.save.coins < P.cost) return;
-    this.save.coins -= P.cost;
+    if (!P || this.save.passive[key] || this.save.coins < P.cost || (this.save.gems || 0) < (P.gems || 0)) return;
+    this.save.coins -= P.cost; this.save.gems = (this.save.gems || 0) - (P.gems || 0);
     this.save.passive[key] = true;
     this.stats = computeStats(this.save.up, this.save.passive);
     this.persist();
@@ -360,8 +360,8 @@ class Game {
   }
   buyAbility(key) {
     const A = ABILITY[key];
-    if (!A || this.save.abil[key] || this.save.coins < A.cost) return;
-    this.save.coins -= A.cost;
+    if (!A || this.save.abil[key] || this.save.coins < A.cost || (this.save.gems || 0) < (A.gems || 0)) return;
+    this.save.coins -= A.cost; this.save.gems = (this.save.gems || 0) - (A.gems || 0);
     this.save.abil[key] = true;
     const full = key !== 'parry' && this.ui.barCount() >= this.ui.maxBar();
     if (full) this.save.hidden[key] = true; else delete this.save.hidden[key];
@@ -1370,6 +1370,7 @@ class Game {
           if (this.editLog.length && this.net) this.net.send({ t: 'wlog', ops: this.editLog.slice(-400) });
         }
         r.applyPlayer(ps);
+        r.hooks = Array.isArray(ps.ho) ? ps.ho.map(String) : [];
         r.coins = Math.max(0, Math.floor(Number(ps.c) || 0)); r.gems = Math.max(0, Math.floor(Number(ps.gm) || 0));
         const seen = new Set();
         for (const es of m.e || []) {
@@ -1410,7 +1411,7 @@ class Game {
       vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r2(p.yaw), pt: r2(p.pitch),
       hp: Math.round(p.hp), mh: this.stats.health, d: p.dead ? 1 : 0,
       hs: h.state, hx: r2(h.pos.x), hy: r2(h.pos.y), hz: r2(h.pos.z), hk: HOOK_KINDS.indexOf(this.hookKind()),
-      c: this.save.coins, gm: this.save.gems || 0,
+      c: this.save.coins, gm: this.save.gems || 0, ho: this.ownedHooks().filter((k) => k !== 'normal'),
     };
     const es = [];
     for (const e of this.enemies) {
@@ -1462,6 +1463,9 @@ class Game {
       }
       // camera
       p.eye(cam.position);
+      const zh = p.hook;
+      this.zipView = !p.dead && zh.kind === 'zip' && zh.state === HOOK.FLYING;
+      if (this.zipView) { p.forward(_w); cam.position.copy(zh.pos).addScaledVector(_w, -2.5); cam.position.y += 0.6; }
       // head bob while running, dip on landing, dust from your feet
       const hsp = Math.hypot(p.vel.x, p.vel.z);
       this.camDip *= Math.exp(-7 * dt);
@@ -1504,7 +1508,7 @@ class Game {
     const r = this.renderer;
     if (this.composer) this.composer.render();
     else { r.clear(); r.render(this.scene, cam); }
-    if (this.running && !p.dead && !(p.snipeT > 0)) { r.clearDepth(); r.render(this.gunScene, this.gunCam); }
+    if (this.running && !p.dead && !(p.snipeT > 0) && !this.zipView) { r.clearDepth(); r.render(this.gunScene, this.gunCam); }
   }
 
   updateHand(dt) {
@@ -1539,6 +1543,7 @@ class Game {
       const hm = (this.hookMesh = this.hookMeshes[hk]);
       hm.position.copy(h.pos);
       if (hk === 'boomerang') hm.rotation.set(0, this.time * 22, 0.25);
+      else if (hk === 'zipline') hm.lookAt(_w.copy(h.pos).sub(h.dir));
       else hm.lookAt(_v);
       if (hk === 'warp') hm.rotateZ(this.time * 6);
       const st = ROPE_STYLE[h.kind || 'normal'] || ROPE_STYLE.normal;
@@ -1553,13 +1558,36 @@ class Game {
         const gy = sag > 0.1 ? this.world.groundAt(_w.x, _w.y + 0.5, _w.z) : null;
         if (gy !== null) sag = Math.min(sag, Math.max(0, _w.y - gy - 0.06));
       }
-      if (hk === 'boomerang') this.rope.hide(); else this.rope.set(_v, h.pos, sag);
+      if (hk === 'boomerang' || hk === 'zipline') this.rope.hide(); else this.rope.set(_v, h.pos, sag);
     } else {
       this.gun.head.visible = !p.held;
       for (const k in this.hookMeshes) this.hookMeshes[k].visible = false;
       this.rope.hide();
     }
     this.grab.updateHeld(p);
+    this.updateZipTrail(p);
+  }
+  // ZIPLINE: a line of light along the path the hook took (and the part you still have to ride)
+  updateZipTrail(p) {
+    const h = p.hook;
+    let pts = null, from = 0, extra = null;
+    if (h.kind === 'zip' && h.path && (h.state === HOOK.FLYING || h.state === HOOK.ATTACHED)) { pts = h.path; extra = h.pos; }
+    else if (p.zip) { pts = p.zip.path; from = Math.max(0, p.zip.i - 1); }
+    if (!this.zipLine) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(602 * 3), 3));
+      this.zipLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x5ff2ff, transparent: true, opacity: 0.9, fog: false, toneMapped: false }));
+      this.zipLine.frustumCulled = false;
+      this.scene.add(this.zipLine);
+    }
+    if (!pts || p.dead) { this.zipLine.visible = false; return; }
+    const arr = this.zipLine.geometry.attributes.position.array;
+    let n = 0;
+    for (let i = from; i < pts.length && n < 601; i++, n++) { arr[n * 3] = pts[i].x; arr[n * 3 + 1] = pts[i].y - 0.4; arr[n * 3 + 2] = pts[i].z; }
+    if (extra) { arr[n * 3] = extra.x; arr[n * 3 + 1] = extra.y - 0.4; arr[n * 3 + 2] = extra.z; n++; }
+    this.zipLine.geometry.attributes.position.needsUpdate = true;
+    this.zipLine.geometry.setDrawRange(0, n);
+    this.zipLine.visible = n > 1;
   }
 
   updateHud(dt) {

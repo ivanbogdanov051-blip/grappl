@@ -7,7 +7,7 @@ const V = THREE.Vector3;
 const TAU = Math.PI * 2;
 export const HOOK = { IDLE: 0, FLYING: 1, ATTACHED: 2, LATCHED: 3, RETRACT: 4 };
 // hook (shop key) -> what the flying hook does
-export const HOOK_MODE = { normal: 'normal', grabber: 'grab', lightrope: 'light', boomerang: 'boom', frost: 'frost', warp: 'warp', wind: 'wind', thunder: 'thunder', magma: 'magma', vine: 'vine', magnet: 'magnet', harpoon: 'harpoon', doublegem: 'gem' };
+export const HOOK_MODE = { normal: 'normal', grabber: 'grab', lightrope: 'light', boomerang: 'boom', frost: 'frost', warp: 'warp', wind: 'wind', thunder: 'thunder', magma: 'magma', vine: 'vine', magnet: 'magnet', harpoon: 'harpoon', doublegem: 'gem', zipline: 'zip', omega: 'omega' };
 // DOUBLE GEM HOOK, hook 1: one of these is added to every hit
 const GEM_FX = [['shock', '⚡ SHOCK'], ['stun', '💫 STUN'], ['burn', '🔥 BURN'], ['freeze', '❄️ FREEZE'], ['blast', '💥 BLAST'], ['drain', '🩸 DRAIN']];
 export const MODE_HOOK = Object.fromEntries(Object.entries(HOOK_MODE).map(([k, v]) => [v, k]));
@@ -33,6 +33,7 @@ export class Player {
     this.runT = 0; this.dj = false; this.angelCd = 0; this.lastGround = null; this.lgT = 0;
     this.stunT = 0; this.held = null; this.yankCd = 0; this.tether = { a: new V(), L: 0, t: 0 }; this.warpCd = 0; this.windN = 2; this.windT = 0;
     this.hook2 = { state: HOOK.IDLE, pos: new V(), dir: new V(), dist: 0 }; this.gem2Cd = 0;
+    this.boostT = 0; this.zip = null;
   }
   has(k) { return !!(this.game.save.passive || {})[k]; }
   get stats() { return this.game.stats; }
@@ -58,6 +59,7 @@ export class Player {
     this.slowT = 0; this.cloakT = 0; this.jetT = 0; this.vampT = 0; this.rageT = 0; this.snipeT = 0; this.laserT = 0;
     this.runT = 0; this.dj = false; this.lastGround = null; this.lsUsed = false; this.blizT = 0; this.slamming = false;
     this.stunT = 0; this.tether.t = 0; this.game.grab.clearHeld(this); this.hook2.state = HOOK.IDLE;
+    this.boostT = 0; this.zip = null;
     this.game.ui.hideDeath();
   }
   die(msg) {
@@ -65,7 +67,7 @@ export class Player {
     this.dead = true;
     this.deadT = 5; this.laserT = 0;
     this.hp = 0;
-    this.hook.state = HOOK.IDLE; this.hook2.state = HOOK.IDLE; this.game.grab.clearHeld(this); this.tether.t = 0;
+    this.hook.state = HOOK.IDLE; this.hook2.state = HOOK.IDLE; this.game.grab.clearHeld(this); this.tether.t = 0; this.zip = null; this.boostT = 0;
     this.game.onLocalDeath(this, msg);
   }
 
@@ -86,6 +88,9 @@ export class Player {
     // tap again while the hook is still flying: WIND dashes you toward it, WARP teleports you to it
     if (kind === 'wind' && h.state === HOOK.FLYING && h.kind === 'wind') { this.windDash(h.pos); return; }
     if (kind === 'warp' && h.state === HOOK.FLYING && h.kind === 'warp') { this.warpTo(null, h.pos.clone()); return; }
+    // ZIPLINE: click again (while it flies or once it stopped) and you ride the path it took
+    if (h.kind === 'zip' && (h.state === HOOK.FLYING || h.state === HOOK.ATTACHED)) { this.startZip(); return; }
+    if (this.zip) return;
     if (h.state === HOOK.IDLE) {
       const o = _a.copy(g.camera.position);
       const f = this.forward(_f);
@@ -96,6 +101,7 @@ export class Player {
       h.kind = HOOK_MODE[kind] || 'normal';
       h.back = false; h.backed = false; h.hitSet = null; h.t = 0; h.leechT = 0; h.curl = Math.random() < 0.5 ? -1 : 1; h.magnetT = 0; h.pierced = null; h.homing = null;
       if (h.kind === 'wind') h.swap = true; // the Wind Hook always swap-attacks
+      h.path = h.kind === 'zip' ? [h.pos.clone()] : null; h.ptT = 0; h.wall = false;
       h.super = h.kind === 'normal' && this.superShot > 0 && !this.onGround;
       h.snipe = h.kind === 'normal' && this.snipeT > 0;
       if (h.snipe) { this.snipeT = 0; h.super = false; g.sfx.parry(); }
@@ -105,7 +111,7 @@ export class Player {
       g.recoil = 1;
     } else if (h.state === HOOK.ATTACHED) {
       _a.copy(this.pos); _a.y += 0.7;
-      const mul = h.super ? 2 : h.kind === 'gem' ? 1.45 : 1; // the gem hook pulls way harder
+      const mul = h.super ? 2 : h.kind === 'gem' ? 1.45 : h.kind === 'omega' ? 1.6 : 1; // the gem and omega hooks pull way harder
       launchTo(this, _a, h.anchor, s.pull * mul, s.climbUp * mul, true, 1.6);
       this.climbT = 1.5;
       h.state = HOOK.IDLE;
@@ -176,6 +182,7 @@ export class Player {
   cancel() {
     const h = this.hook;
     if (this.held) { this.game.grab.dropHeld(this); return; }
+    if (this.zip) { this.endZip(); return; }
     if (h.kind === 'boom' && h.state === HOOK.FLYING) { h.back = true; return; }
     if (this.snipeT > 0 && h.state === HOOK.IDLE) { this.snipeT = 0; this.game.ui.toast('🎯 Snipe cancelled'); return; }
     if (h.state === HOOK.FLYING || h.state === HOOK.ATTACHED || h.state === HOOK.LATCHED) {
@@ -503,6 +510,38 @@ export class Player {
         g.particles.burst(_a, 0x4dff88, 26, 6, 0.2);
         g.sfx.coin();
         break;
+      // ---- RARE SHOP abilities
+      case 'boost':
+        this.boostT = 10;
+        _a.copy(this.pos); _a.y += 0.6;
+        g.particles.burst(_a, 0xff9a2a, 30, 10, 0.3); g.particles.burst(_a, 0xffe14a, 16, 6, 0.25);
+        g.sfx.zip(); g.ui.toast(this.onGround ? '🚀 SUPER BOOST! Jump: 10× speed in the air for 10 s' : '🚀 SUPER BOOST! 10× speed in the air for 10 s');
+        break;
+      case 'timestop': {
+        if (this.safe) { g.ui.toast('🛡️ No attacking from the safe zone'); return false; }
+        let n = 0;
+        const fr = (ent) => {
+          if (ent.dead || ent === this || ent.pos.distanceTo(this.pos) > 80) return;
+          g.deliverHit(ent.id, { mode: 'burn', dmg: 30, freeze: 6, attacker: this.id, aname: g.name });
+          n++;
+        };
+        g.enemies.forEach(fr); g.remotes.forEach(fr);
+        _a.copy(this.pos); _a.y += 0.8;
+        g.particles.burst(_a, 0xbfe0ff, 90, 32, 0.5); g.particles.burst(_a, 0xffffff, 40, 18, 0.4);
+        g.shake(0.4); g.sfx.parry(); g.ui.toast(n ? `⏱️ TIME STOP! Froze ${n}` : '⏱️ Nobody within 80 m');
+        break;
+      }
+      case 'orbital': {
+        if (this.safe) { g.ui.toast('🛡️ No attacking from the safe zone'); return false; }
+        const o = g.camera.position;
+        const wh = g.world.raycast(o, f, 250);
+        let pt = wh ? wh.point.clone() : o.clone().addScaledVector(f, 120);
+        const eh = g.hitTestEntities(o, f, wh ? wh.dist : 250, this.id, false);
+        if (eh) pt = o.clone().addScaledVector(f, eh.dist);
+        g.addStrike(pt, 1.2, 18, 150, this, false, false);
+        g.sfx.parry(); g.ui.toast('🛰️ ORBITAL STRIKE incoming!');
+        break;
+      }
       case 'rewind': {
         if (this.hist.length < 3) return false;
         _a.copy(this.pos); _a.y += 0.7;
@@ -517,7 +556,7 @@ export class Player {
         break;
       }
     }
-    this.cd[key] = A.cd * (this.has('quickcharge') ? 0.75 : 1);
+    this.cd[key] = A.cd * (this.has('quickcharge') ? 0.75 : 1) * (this.has('timelord') ? 0.5 : 1);
     return true;
   }
 
@@ -627,10 +666,15 @@ export class Player {
       const nhs = Math.hypot(nvx, nvz), lim = Math.max(hs, this.glideT > 0 ? 24 : maxSp);
       if (nhs > lim && nhs > 0) { this.vel.x = (nvx / nhs) * lim; this.vel.z = (nvz / nhs) * lim; }
       else { this.vel.x = nvx; this.vel.z = nvz; }
+      if (this.boostT > 0 && !this.zip && wl > 0.1) {
+        // SUPER BOOST: 10× your normal speed while your feet are off the ground
+        const top = Math.min(130, (running ? s.speed : 7) * 10 * adr), bk = Math.min(1, 3 * dt);
+        this.vel.x += (wx * top - this.vel.x) * bk; this.vel.z += (wz * top - this.vel.z) * bk;
+      }
       const drag = Math.max(0, 1 - 0.04 * dt);
       this.vel.x *= drag; this.vel.z *= drag;
       if (this.inWater && input.consumeJump()) this.vel.y = 8;
-      else if (!this.inWater && !this.dj && this.has('doublejump') && input.consumeJump()) {
+      else if (!this.inWater && (this.has('skyking') || (!this.dj && this.has('doublejump'))) && input.consumeJump()) {
         this.dj = true; this.vel.y = Math.max(this.vel.y, 0) + 10.5; this.braking = false;
         g.particles.burst(this.pos, 0xffffff, 14, 5, 0.2); g.sfx.jump();
       }
@@ -639,7 +683,8 @@ export class Player {
     for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= dt;
     if (this.shieldT > 0) this.shieldT -= dt;
     if (this.parryT > 0) this.parryT -= dt;
-    for (const k of ['slowT', 'cloakT', 'vampT', 'rageT', 'snipeT']) if (this[k] > 0) this[k] -= dt;
+    for (const k of ['slowT', 'cloakT', 'vampT', 'rageT', 'snipeT', 'boostT']) if (this[k] > 0) this[k] -= dt;
+    if (this.boostT > 0 && !this.onGround && Math.random() < dt * 40) { _b.copy(this.pos); _b.y += 0.5; g.particles.burst(_b, Math.random() < 0.5 ? 0xff9a2a : 0xffe14a, 2, 3, 0.2); }
     if (this.jetT > 0) {
       this.jetT -= dt;
       const jf = this.forward(_c);
@@ -664,6 +709,7 @@ export class Player {
       if (this.onGround) this.windN = maxN;
       else if (this.windN < maxN) { this.windT += dt; if (this.windT > 1.6) { this.windT = 0; this.windN++; } }
     }
+    if (this.zip) this.updateZip(dt);
     integrate(this, dt, g.world);
     if (this.tether.t > 0) { this.tether.t -= dt; applyTether(this, this.tether.a, this.tether.L, 0.8); }
     wallClimb(this, s.climbReach, s.climbSpeed);
@@ -709,12 +755,97 @@ export class Player {
     if (this.hp < s.health) {
       const rg = this.has('regen');
       const calm = g.time - (this.lastHurt || -99) > (rg ? 2 : 4);
-      const rate = this.safe ? 15 : calm ? (rg ? 18 : 6) : 0;
+      const rate = (this.safe ? 15 : calm ? (rg ? 18 : 6) : 0) + (this.has('immortal') ? 8 : 0);
       this.hp = Math.min(s.health, this.hp + rate * dt);
     }
     const c = g.world.collectCoins(this.pos, this.has('coinmagnet') ? 12 : undefined);
     if (c) g.addCoins(c * 2, true);
     if (this.pos.y < KILL_Y) this.die('You fell into the clouds!');
+  }
+
+  // OMEGA HOOK: everything it hits explodes
+  omegaBlast(at) {
+    const g = this.game;
+    g.blast(at.clone(), g.ownerOf(this), 6, 35, true, true, 1.3);
+    g.particles.burst(at, 0xb07aff, 30, 13, 0.35); g.particles.burst(at, 0xffe14a, 16, 9, 0.3); g.particles.burst(at, 0x1a1a1a, 10, 6, 0.45);
+    g.sfx.near('thunk', at);
+    if (at.distanceTo(this.pos) < 30) g.shake(0.3);
+  }
+
+  // ZIPLINE HOMING HOOK: you steer it like a camera drone; it records its path for you to ride
+  updateZipHook(dt) {
+    const h = this.hook, g = this.game, s = this.stats;
+    this.forward(h.dir); // it flies wherever you look
+    const step = Math.min(s.hookSpeed, 160) * 0.5 * dt;
+    h.t += dt;
+    const wh = g.world.raycast(h.pos, h.dir, step);
+    const wd = wh ? wh.dist : Infinity;
+    const eh = this.safe ? null : g.hitTestEntities(h.pos, h.dir, step, this.id, false);
+    if (eh && eh.dist < wd) {
+      // attacks work like a normal hook hit, but the target gets pulled to you
+      const tg = eh.ent;
+      h.pos.copy(tg.pos); h.pos.y += 0.7 * (tg.scale || 1);
+      this.yankTarget(tg, 1);
+      if (this.has('burning')) g.addDot(tg.id, g.ownerOf(this), 8, 5);
+      g.sfx.hit(); g.ui.hitMarker(); g.ui.toast(`🎢 Pulled ${tg.name} to you!`);
+      g.particles.burst(h.pos, 0x5ff2ff, 16, 7, 0.2);
+      h.state = HOOK.RETRACT; h.path = null;
+      return;
+    }
+    if (wh) {
+      h.pos.copy(wh.point); h.anchor.copy(wh.point);
+      h.state = HOOK.ATTACHED; h.wall = true; h.t = 0;
+      g.sfx.thunk(); g.particles.burst(h.pos, 0x5ff2ff, 12, 5, 0.2);
+      g.ui.toast(g.ui.touch ? '🎢 Tap ZIP to ride the line' : '🎢 Click to ZIP along the line');
+      return;
+    }
+    h.pos.addScaledVector(h.dir, step);
+    h.dist += step; h.ptT += step;
+    if (h.ptT >= 1.5 && h.path.length < 600) { h.ptT = 0; h.path.push(h.pos.clone()); }
+    if (h.dist >= 380 || h.t > 7) { h.state = HOOK.ATTACHED; h.anchor.copy(h.pos); h.wall = false; h.t = 0; } // it hovers at the end of its line
+  }
+  startZip() {
+    const h = this.hook, g = this.game;
+    if (!h.path || this.dead) return;
+    const path = h.path.slice();
+    const end = h.pos.clone();
+    if (h.wall) end.addScaledVector(h.dir, -1.2); // stop just short of the wall
+    path.push(end);
+    let len = 0;
+    for (let i = 1; i < path.length; i++) len += path[i].distanceTo(path[i - 1]);
+    this.zip = { path, i: 1, speed: 90, t: 0, maxT: len / 90 + 2, stuck: 0, last: null };
+    h.state = HOOK.IDLE; h.path = null;
+    this.glideT = 0; this.jetT = 0; this.slamming = false;
+    g.sfx.zip(); g.ui.toast('🎢 ZIP!');
+  }
+  updateZip(dt) {
+    const z = this.zip, g = this.game;
+    z.t += dt;
+    // the path was recorded at eye height; move the feet along it
+    let T = null;
+    while (z.i < z.path.length) {
+      T = _c.copy(z.path[z.i]); T.y -= this.eyeH;
+      if (T.distanceTo(this.pos) > Math.max(1.2, z.speed * dt * 1.2)) break;
+      z.i++;
+    }
+    if (z.i >= z.path.length || z.t > z.maxT) { this.endZip(); return; }
+    // something in the way: let go
+    if (z.last && z.t > 0.2 && z.last.distanceTo(this.pos) < z.speed * dt * 0.2) z.stuck += dt; else z.stuck = 0;
+    (z.last = z.last || new V()).copy(this.pos);
+    if (z.stuck > 0.25) { this.endZip(); return; }
+    _a.subVectors(T, this.pos).normalize();
+    this.vel.copy(_a).multiplyScalar(z.speed);
+    this.vel.y += G * dt; // cancels gravity in integrate
+    this.onGround = false; this.braking = false; this.climbT = 0.5;
+    if (Math.random() < dt * 50) { _b.copy(this.pos); _b.y += 0.8; g.particles.burst(_b, 0x5ff2ff, 2, 2, 0.2); }
+  }
+  endZip() {
+    if (!this.zip) return;
+    this.zip = null;
+    // keep flying the same way you were going, just not quite as fast
+    const sp = this.vel.length();
+    if (sp > 45) this.vel.multiplyScalar(45 / sp);
+    this.climbT = 1;
   }
 
   // BOOMERANG HOOK: curves out, comes back, slices everyone on the way and brings back coins / bags
@@ -922,10 +1053,12 @@ export class Player {
     const h = this.hook, g = this.game, s = this.stats;
     const kind = h.kind || 'normal';
     if (h.state === HOOK.FLYING && kind === 'boom') { this.updateBoomerang(dt); return; }
+    if (h.state === HOOK.FLYING && kind === 'zip') { this.updateZipHook(dt); return; }
+    if (h.state === HOOK.ATTACHED && kind === 'zip') { h.t += dt; if (h.t > 12) { h.state = HOOK.RETRACT; h.path = null; } return; }
     if (h.state === HOOK.FLYING) {
       const mul = h.snipe ? 3 : h.super ? 2 : 1;
-      const spd = { grab: 1.25, light: 1.2, frost: 1.1, warp: 1.5, wind: 1.2, thunder: 1.3, magma: 1.1, vine: 1.1, magnet: 1.15, harpoon: 2, gem: 1.8 }[kind] || 1;
-      const range = kind === 'grab' ? 95 : kind === 'light' ? s.range * 1.1 : kind === 'warp' ? s.range * 1.15 : kind === 'harpoon' ? s.range * 1.4 : kind === 'gem' ? s.range * 1.3 : s.range * mul * (kind === 'normal' && this.has('hookmaster') ? 1.3 : 1);
+      const spd = { grab: 1.25, light: 1.2, frost: 1.1, warp: 1.5, wind: 1.2, thunder: 1.3, magma: 1.1, vine: 1.1, magnet: 1.15, harpoon: 2, gem: 1.8, omega: 1.6 }[kind] || 1;
+      const range = kind === 'grab' ? 95 : kind === 'light' ? s.range * 1.1 : kind === 'warp' ? s.range * 1.15 : kind === 'harpoon' ? s.range * 1.4 : kind === 'gem' ? s.range * 1.3 : kind === 'omega' ? s.range * 1.5 : s.range * mul * (kind === 'normal' && this.has('hookmaster') ? 1.3 : 1);
       if (kind === 'magnet' && !this.safe) this.magnetSteer(dt);
       const step = s.hookSpeed * mul * spd * dt;
       const wh = g.world.raycast(h.pos, h.dir, step);
@@ -973,12 +1106,13 @@ export class Player {
         h.state = HOOK.LATCHED;
         h.target = eh.ent.id;
         h.pos.copy(eh.ent.pos); h.pos.y += 0.7;
-        const dk = h.snipe ? 2.5 : kind === 'light' ? 0.6 : kind === 'frost' ? 0.8 : kind === 'gem' ? 2 : kind === 'normal' && this.has('hookmaster') ? 1.5 : 1;
+        const dk = h.snipe ? 2.5 : kind === 'light' ? 0.6 : kind === 'frost' ? 0.8 : kind === 'gem' ? 2 : kind === 'omega' ? 3 : kind === 'normal' && this.has('hookmaster') ? 1.5 : 1;
         const root = kind === 'vine' ? (this.has('overgrowth') ? 4 : 2) : 0;
         g.deliverHit(eh.ent.id, { mode: 'latch', dmg: Math.round(s.damage * dk), freeze: kind === 'frost' ? (this.has('permafrost') ? 5 : 2.5) : root, stun: kind === 'thunder' ? (this.has('stormcaller') ? 1.5 : 0.6) : 0, attacker: this.id, aname: g.name });
         if (kind === 'thunder') g.thunderChain(this, eh.ent, this.has('stormcaller') ? 6 : 3, this.has('stormcaller') ? 1.5 : 0.6);
         if (kind === 'frost') { g.particles.burst(h.pos, 0xbfefff, 26, 8, 0.3); g.ui.toast(`❄️ ${eh.ent.name} is frozen!`); }
         if (kind === 'magma' || kind === 'vine' || kind === 'magnet' || kind === 'gem') this.latchFx(kind, eh.ent);
+        if (kind === 'omega') this.omegaBlast(h.pos);
         if (kind === 'light') { h.L = Math.max(3, eh.ent.pos.distanceTo(this.pos) + 0.5); g.ui.toast(`🪢 ${eh.ent.name} is tied to you! Click to yank`); }
         if (h.snipe) {
           // explosive snipe
@@ -1005,6 +1139,7 @@ export class Player {
         h.pos.copy(_c); h.anchor.copy(_c);
         h.state = HOOK.ATTACHED;
         if (kind === 'light') { _a.copy(this.pos); _a.y += 0.8; h.L = Math.max(2.5, _a.distanceTo(_c)); }
+        if (kind === 'omega' && !this.safe && !inSafeZone(_c)) this.omegaBlast(_c);
         if (kind === 'magma' && !this.safe && !inSafeZone(_c)) { g.blast(_c.clone(), g.ownerOf(this), 3.5, 14, true, true, 0.5); g.particles.burst(_c, 0xff6a1a, 22, 7, 0.35); g.particles.burst(_c, 0x2a1a14, 10, 4, 0.4); }
         if (kind === 'harpoon' && h.pierced && h.pierced.length && this.has('barbed')) {
           _a.copy(_c).addScaledVector(h.dir, -1.5);

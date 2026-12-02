@@ -57,7 +57,7 @@ export function integrate(e, dt, world) {
   if (e.vel.y < -70) e.vel.y = -70;
   e.hitWall = false;
   const sp = e.vel.length();
-  const n = Math.min(10, Math.max(1, Math.ceil((sp * dt) / 0.35)));
+  const n = Math.min(24, Math.max(1, Math.ceil((sp * dt) / 0.35))); // enough substeps for SUPER BOOST / zipline speeds
   const h = dt / n;
   for (let i = 0; i < n; i++) {
     e.pos.addScaledVector(e.vel, h);

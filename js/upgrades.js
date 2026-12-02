@@ -21,7 +21,7 @@ export function computeStats(up, pas = {}) {
     climbReach: 10 + 4 * l('climb') + (pas.wallrunner ? 10 : 0),
     climbSpeed: 17 + 2.5 * l('climb') + (pas.wallrunner ? 5 : 0),
     damage: 20 + 8 * l('damage'),
-    health: 100 + 25 * l('health'),
+    health: 100 + 25 * l('health') + (pas.immortal ? 100 : 0),
     speed: 12 + 1.5 * l('speed'),
   };
 }
@@ -71,6 +71,12 @@ ABILITIES.push(
   { key: 'boulder', icon: '🪨', name: 'Boulder Toss', rare: 'STONE COLOSSUS', cost: 0, cd: 9, hk: 'X', desc: 'Rip a huge boulder out of the ground and hurl it where you aim: up to 45 dmg, stuns for 2 s, smashes walls and lands as a solid block.' },
   { key: 'cage', icon: '⛓️', name: 'Stone Cage', rare: 'THE WARDEN', cost: 0, cd: 16, hk: '\\', code: 'Backslash', desc: 'Lock the enemy you aim at (or the nearest one within 50 m) inside a stone cage for 10 s. A Ground Grabber can rip it open.' },
 );
+// RARE SHOP abilities: only sold in the secret RARE SHOP (no arrow points to it), paid with coins + gems
+ABILITIES.push(
+  { key: 'boost', icon: '🚀', name: 'SUPER BOOST', rare: 'RARE SHOP', shop: 'rare', cost: 6000, gems: 8, cd: 20, hk: '⇪', code: 'CapsLock', desc: 'For 10 s you move 10× faster whenever your feet are off the ground: jump, then steer. Works great after a pull or a zipline.' },
+  { key: 'timestop', icon: '⏱️', name: 'TIME STOP', rare: 'RARE SHOP', shop: 'rare', cost: 7000, gems: 10, cd: 30, hk: '⌫', code: 'Backspace', desc: 'Freeze EVERY enemy and player within 80 m for 6 s and deal 30 dmg to each. Bosses thaw faster.' },
+  { key: 'orbital', icon: '🛰️', name: 'ORBITAL STRIKE', rare: 'RARE SHOP', shop: 'rare', cost: 8000, gems: 12, cd: 25, hk: 'Del', code: 'Delete', desc: 'Mark any spot up to 250 m away. 1.2 s later a beam from space hits it: up to 150 dmg in 18 m. You are immune to your own strike.' },
+);
 export const ABILITY = Object.fromEntries(ABILITIES.map((a) => [a.key, a]));
 // keyboard key for every ability (first ten use 1-9, 0)
 export const abilityKey = (A) => A.hk || String((ABILITIES.indexOf(A) + 1) % 10);
@@ -113,6 +119,12 @@ export const PASSIVES = [
   { key: 'gemarmy', hook: 'doublegem', icon: '👑', name: 'Gem Army', cost: 5000, desc: 'DOUBLE GEM HOOK upgrade: hook 2 summons 3 yellow grapplers instead of 2, they last 45 s instead of 30 and hit twice as hard (up to 6 at once).' },
   { key: 'structgrab', hook: 'grabber', icon: '🏗️', name: 'Structure Lifter', cost: 5000, desc: 'GROUND GRABBER upgrade: grab a building and you rip out the WHOLE structure (houses, towers, windmills, even castles) and throw it. 60 dmg + 3 s stun (bosses get slowed, players get sent flying).' },
 ];
+// RARE SHOP passives: coins + gems, only in the RARE SHOP
+PASSIVES.push(
+  { key: 'immortal', shop: 'rare', icon: '💖', name: 'IMMORTAL HEART', cost: 9000, gems: 10, desc: '+100 max health, and you heal 8 HP every second, even in the middle of a fight.' },
+  { key: 'timelord', shop: 'rare', icon: '⌛', name: 'TIME LORD', cost: 9000, gems: 10, desc: 'All ability cooldowns are 50% shorter (stacks with Quick Charge).' },
+  { key: 'skyking', shop: 'rare', icon: '🦅', name: 'SKY KING', cost: 8000, gems: 10, desc: 'Jump as many times as you want in mid-air. Walk on the sky!' },
+);
 export const PASSIVE = Object.fromEntries(PASSIVES.map((p) => [p.key, p]));
 
 // Grappling hooks: bought with GEMS (+ coins) in the rare black-and-yellow HOOK SHOPS.
@@ -133,5 +145,10 @@ HOOKS.push(
   { key: 'magnet', icon: '🧲', name: 'MAGNET HOOK', gems: 7, cost: 4000, design: 'A red horseshoe magnet with silver tips', desc: 'The hook CURVES toward the nearest enemy or player in front of you, so it is very hard to miss. When it grabs someone it YANKS them straight to you automatically. Still grapples walls.', no: 'Snipe, Swap Shot', block: ['snipe', 'swap'] },
   { key: 'harpoon', icon: '🔱', name: 'HARPOON HOOK', gems: 8, cost: 4500, design: 'A long barbed steel spear on a thin cable', desc: 'Flies twice as fast and 40% further, and PIERCES straight through every enemy and player in its path (each one takes heavy damage) before it sticks into the wall behind them, where you can PULL yourself over.', no: 'Snipe, Swap Shot, Hook Bomb', block: ['snipe', 'swap', 'bomb'] },
   { key: 'doublegem', icon: '💎', name: 'DOUBLE GEM HOOK', gems: 0, cost: 0, reward: 'GEM MASTER', design: 'Two big blue crystal claws, one in each hand', desc: 'The GEM MASTER\'s own weapon: you hold TWO hooks and get TWO buttons. HOOK 1 (click / SHOOT): a huge gem hook that flies way faster, pulls harder, hits twice as hard and adds a RANDOM effect (shock, stun, burn, freeze, blast or drain). HOOK 2 (right-click / 👥 button): your other hand fires a hook that SUMMONS 2 YELLOW GRAPPLERS where it lands. They fight on your side for 30 s (up to 4 at once).', no: 'Snipe', block: ['snipe'] },
+);
+// RARE SHOP hooks
+HOOKS.push(
+  { key: 'zipline', shop: 'rare', icon: '🎢', name: 'ZIPLINE HOMING HOOK', gems: 15, cost: 8000, design: 'A sleek glowing-cyan dart that leaves a trail of light', desc: 'Shoot it and the camera RIDES THE HOOK: steer it with your mouse (or by dragging on a phone) around corners, over islands, wherever you want. Click / tap ZIP and you fly along the exact path it took, in the same direction, and keep your speed at the end. If it hits an enemy or player it hurts them and PULLS THEM TO YOU. Q / ✕ cancels.', no: 'Snipe, Swap Shot, Hook Bomb', block: ['snipe', 'swap', 'bomb'] },
+  { key: 'omega', shop: 'rare', icon: '☄️', name: 'OMEGA HOOK', gems: 18, cost: 10000, design: 'A black crystal core with blazing purple prongs', desc: 'Flies 60% faster and 50% further, hits 3× as hard and EXPLODES on everything it hits (35 dmg in 6 m), walls too. Pulls launch you 60% harder.', no: 'Snipe', block: ['snipe'] },
 );
 export const HOOK_DEF = Object.fromEntries(HOOKS.map((h) => [h.key, h]));

@@ -211,17 +211,19 @@ function buildShop(I, r, x, z) {
   // (decided from its position so every player gets the same world)
   const hv = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
   const passive = hv < 0.34, hook = !passive && hv < 0.52;
+  // about 1 in 30 shops is the secret RARE SHOP: no arrow ever points to it, you have to stumble on it
+  const rare = !passive && !hook && hv < 0.553;
   const n0 = I.boxes.length;
   const base = groundMin(I, x, z, 4.5, 3.5) - 0.2;
   addBox(I, x, base, z, 9, 0.4, 7, 0x8d6b48);
   const fy = base + 0.4;
   addBox(I, x, fy, z + 1.2, 5, 1.1, 1.2, WOOD);
   for (const [px, pz] of [[-2.6, -1.6], [2.6, -1.6], [-2.6, 1.9], [2.6, 1.9]]) addBox(I, x + px, fy, z + pz, 0.3, 3.2, 0.3, WOOD);
-  addBox(I, x, fy + 3.2, z + 0.15, 6, 0.25, 4.2, passive ? 0x7a3cd2 : hook ? 0xf2c230 : 0xd23c3c);
-  for (let i = -2; i <= 2; i += 2) addBox(I, x + i * 1.0, fy + 3.45, z + 0.15, 0.8, 0.05, 4.2, hook ? 0x161616 : 0xf4f0e6, false);
+  addBox(I, x, fy + 3.2, z + 0.15, 6, 0.25, 4.2, passive ? 0x7a3cd2 : hook ? 0xf2c230 : rare ? 0x24103a : 0xd23c3c);
+  for (let i = -2; i <= 2; i += 2) addBox(I, x + i * 1.0, fy + 3.45, z + 0.15, 0.8, 0.05, 4.2, hook ? 0x161616 : rare ? 0xffd23a : 0xf4f0e6, false);
   addBox(I, x, fy, z - 2.4, 5, 2.4, 0.4, WOOD);
   for (let i = n0; i < I.boxes.length; i++) I.boxes[i].noGrab = true;
-  I.shop = { x, y: fy, z, I, passive, hook, type: passive ? 'passive' : hook ? 'hook' : 'normal' };
+  I.shop = { x, y: fy, z, I, passive, hook, rare, type: passive ? 'passive' : hook ? 'hook' : rare ? 'rare' : 'normal' };
 }
 
 // ---- more buildings
@@ -1595,13 +1597,13 @@ export class World {
     for (const I of islands) {
       if (!I.shop) continue;
       const S = I.shop;
-      const keeper = makeCharacter(S.passive ? 0xb07aff : S.hook ? 0xff8a1a : 0xf2c230, {});
+      const keeper = makeCharacter(S.passive ? 0xb07aff : S.hook ? 0xff8a1a : S.rare ? 0x1a1a1a : 0xf2c230, S.rare ? { crown: true } : {});
       keeper.group.position.set(S.x, S.y, S.z - 0.5);
       keeper.group.rotation.y = Math.PI;
       group.add(keeper.group); keepers.push(keeper);
-      const sign = S.passive ? makeTextSprite('PASSIVES', { bg: 'rgba(150,80,255,0.95)', color: '#fff', size: 1.6 }) : S.hook ? makeTextSprite('🪝 HOOKS', { bg: 'rgba(20,20,20,0.95)', color: '#ffd23a', size: 1.6 }) : makeTextSprite('SHOP', { bg: 'rgba(255,200,40,0.95)', color: '#3a2600', size: 1.6 });
-      if (S.hook) {
-        const big = makeHookHead('grabber');
+      const sign = S.rare ? makeTextSprite('✦ RARE SHOP ✦', { bg: 'rgba(36,16,58,0.95)', color: '#ffd23a', size: 1.6 }) : S.passive ? makeTextSprite('PASSIVES', { bg: 'rgba(150,80,255,0.95)', color: '#fff', size: 1.6 }) : S.hook ? makeTextSprite('🪝 HOOKS', { bg: 'rgba(20,20,20,0.95)', color: '#ffd23a', size: 1.6 }) : makeTextSprite('SHOP', { bg: 'rgba(255,200,40,0.95)', color: '#3a2600', size: 1.6 });
+      if (S.hook || S.rare) {
+        const big = makeHookHead(S.rare ? 'omega' : 'grabber');
         big.scale.setScalar(7); big.rotation.x = Math.PI / 2;
         const holder = new THREE.Group(); holder.add(big);
         holder.position.set(S.x, S.y + 7.4, S.z + 0.2); holder.userData.y = S.y + 7.4;

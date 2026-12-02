@@ -33,6 +33,7 @@ const CSS = `
 #bag .quick button { padding: 5px 9px; font-size: 12px; }
 #bag .item { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.06); border-radius: 9px; padding: 6px 9px; }
 #bag .item button { padding: 6px 10px; font-size: 13px; }
+#bag .item .btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 #bag .item button.sure { background: #c0392b; border-color: #ff8a7a; }
 #bag .item button.on { background: #1f8f52; border-color: #7ff0b0; }
 #bag .note { font-size: 12px; opacity: 0.7; }
@@ -174,12 +175,12 @@ export class Social {
       <div class="note">Dropped coins and gems land in a bag in front of you. Anyone can pick it up, including you once you step away and come back.</div>
       <h3>👥 Players</h3><div id="bagPlayers"></div>
       <h3>🪝 Your hooks</h3><div id="bagHooks"></div>
-      <div class="note">Dropping a hook removes it from you. You can buy it again at any HOOK SHOP.</div>
+      <div class="note">Pick a player under "Send to" to GIVE them a hook (you lose it). Dropping a hook just removes it; you can buy it again where it's sold.</div>
       <button id="bagClose" class="primary">Close (Enter)</button>
     </div>`;
     document.body.appendChild(d);
     $('bagClose').onclick = () => this.g.closeShop();
-    $('bagTo').onchange = () => this.renderButtons();
+    $('bagTo').onchange = () => { this.sure = null; this.renderButtons(); this.renderHooks(); };
     for (const b of d.querySelectorAll('[data-q]')) {
       b.onclick = () => {
         const [k, v] = b.dataset.q.split(':');
@@ -231,16 +232,20 @@ export class Social {
     const g = this.g, box = $('bagHooks');
     const owned = HOOKS.filter((H) => H.key !== 'normal' && (g.save.hooks || {})[H.key]);
     if (!owned.length) { box.innerHTML = '<div class="note">You only have the starter hook.</div>'; return; }
+    const to = g.remotes.get($('bagTo').value);
+    const sureBtn = (act, k, label) => `<button data-${act}="${k}" class="${this.sure === act + ':' + k ? 'sure' : ''}">${this.sure === act + ':' + k ? 'Sure? Tap again' : label}</button>`;
     box.innerHTML = owned.map((H) => {
-      const btn = H.reward ? '<span class="note">Prize hook: can\'t be dropped</span>'
-        : `<button data-drop="${H.key}" class="${this.sure === H.key ? 'sure' : ''}">${this.sure === H.key ? 'Sure? Tap again' : '🗑️ Drop'}</button>`;
-      return `<div class="item"><span>${H.icon} <b>${H.name}</b>${g.hookKind() === H.key ? ' · equipped' : ''}</span>${btn}</div>`;
+      let btns = '';
+      if (to) btns += (to.hooks || []).includes(H.key) ? `<span class="note">${esc(to.name)} has it</span>` : sureBtn('give', H.key, `🎁 Give to ${esc(to.name)}`);
+      btns += H.reward ? '<span class="note">Prize hook: can\'t be dropped</span>' : sureBtn('drop', H.key, '🗑️ Drop');
+      return `<div class="item"><span>${H.icon} <b>${H.name}</b>${g.hookKind() === H.key ? ' · equipped' : ''}</span><span class="btns">${btns}</span></div>`;
     }).join('');
-    for (const b of box.querySelectorAll('[data-drop]')) b.onclick = () => {
-      const k = b.dataset.drop;
-      if (this.sure !== k) { this.sure = k; this.renderHooks(); return; }
+    // every give / drop needs a second tap to confirm
+    for (const act of ['give', 'drop']) for (const b of box.querySelectorAll(`[data-${act}]`)) b.onclick = () => {
+      const k = b.dataset[act];
+      if (this.sure !== act + ':' + k) { this.sure = act + ':' + k; this.renderHooks(); return; }
       this.sure = null;
-      this.dropHook(k);
+      if (act === 'give') this.giveHook(k); else this.dropHook(k);
     };
   }
 
@@ -292,8 +297,40 @@ export class Social {
     g.ui.toast(`🗑️ Dropped the ${H.name}. Buy it again at any HOOK SHOP`);
     this.render();
   }
+  giveHook(key) {
+    const g = this.g, H = HOOK_DEF[key], toId = $('bagTo').value, r = g.remotes.get(toId);
+    if (!H || key === 'normal' || !g.save.hooks[key] || g.player.dead) return;
+    if (!r || !g.net || !g.net.ready || performance.now() - r.lastSeen > 5000) { g.ui.toast('That player isn\'t connected right now'); this.render(); return; }
+    if ((r.hooks || []).includes(key)) { g.ui.toast(`${r.name} already has the ${H.name}`); return; }
+    if (g.hookKind() === key) g.equipHook('normal', true);
+    delete g.save.hooks[key];
+    g.persist();
+    g.ui.hookLabel(g.hookKind(), g.ownedHooks().length);
+    g.net.send({ t: 'gift', to: toId, from: g.player.id, fn: g.name, tn: r.name, k: 'hook', h: key });
+    (r.hooks = r.hooks || []).push(key);
+    g.ui.toast(`🎁 Gave the ${H.icon} ${H.name} to ${r.name}`);
+    g.ui.feed(`🎁 You gave ${r.name} the ${H.icon} ${H.name}`, 'me');
+    g.sfx.buy();
+    this.render();
+  }
   onGift(m) {
     const g = this.g;
+    if (m.k === 'hook') {
+      const H = HOOK_DEF[String(m.h)];
+      if (!H || H.key === 'normal') return;
+      const from = String(m.fn || 'Someone').slice(0, 16), to = String(m.tn || 'someone').slice(0, 16);
+      if (m.to === g.player.id) {
+        if (g.save.hooks[H.key]) { g.ui.feed(`🎁 ${from} sent you the ${H.name}, but you already have it`, 'me'); return; }
+        g.save.hooks[H.key] = true;
+        g.persist();
+        g.ui.hookLabel(g.hookKind(), g.ownedHooks().length);
+        g.ui.toast(`🎁 ${from} gave you the ${H.icon} ${H.name}! ${g.ui.touch ? 'The 🪝 button' : 'Tab'} switches to it`);
+        g.ui.feed(`🎁 ${from} gave you the ${H.icon} ${H.name}`, 'me');
+        g.sfx.buy(); g.sfx.coin();
+        if (!$('bag').classList.contains('hidden')) this.render();
+      } else if (m.from !== g.player.id) g.ui.feed(`🎁 ${from} gave ${to} the ${H.icon} ${H.name}`);
+      return;
+    }
     const kind = m.k === 'gem' ? 'gem' : 'coin';
     const n = Math.floor(Number(m.n));
     if (!(n > 0) || n > MAX_GIFT[kind]) return;

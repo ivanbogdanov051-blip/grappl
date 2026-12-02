@@ -212,6 +212,21 @@ Killing a boss drops a golden gem with a gold light beam. Walk into it to unlock
 | X | 🪨 Boulder Toss: rip a boulder out of the ground and hurl it where you aim, up to 45 damage and a 2 s stun; it lands as a block | 9 s | Stone Colossus |
 | \\ | ⛓️ Stone Cage: lock the enemy you aim at (or the nearest within 50 m) in a stone cage for 10 s | 16 s | The Warden |
 
+## ✦ The secret RARE SHOP
+
+About 1 in 22 shops is a **RARE SHOP**: a dark purple roof with gold stripes, a crowned keeper, a floating black-and-purple claw and a gold "✦ RARE SHOP ✦" sign. **No arrow ever points to it**, so you have to stumble on it (remember where it is!). Everything here is sold **only** in this shop and costs coins **and** gems:
+
+| | Item | Price | What it does |
+|---|---|---|---|
+| 🪝 | 🎢 **ZIPLINE HOMING HOOK** | 💎 15 + 🪙 8000 | Shoot it and the camera **rides the hook**: steer it with the mouse (drag on phones). Click / tap **ZIP** (while it flies, or after it sticks) and you fly along the exact path it took, the same way, and keep your speed at the end. Hits an enemy or player: hurts them and **pulls them to you**. A line of light shows the path. Q / ✕ cancels. |
+| 🪝 | ☄️ **OMEGA HOOK** | 💎 18 + 🪙 10000 | 60% faster, 50% further, 3× damage, **explodes** on everything it hits (35 dmg in 6 m), pulls launch you 60% harder. |
+| ⚡ | 🚀 **SUPER BOOST** (Caps Lock) | 💎 8 + 🪙 6000 | For 10 s you move **10× faster** whenever your feet are off the ground. 20 s cooldown. |
+| ⚡ | ⏱️ **TIME STOP** (Backspace) | 💎 10 + 🪙 7000 | Freezes every enemy and player within 80 m for 6 s, 30 dmg each. 30 s cooldown. |
+| ⚡ | 🛰️ **ORBITAL STRIKE** (Delete) | 💎 12 + 🪙 8000 | Mark any spot up to 250 m away: 1.2 s later a beam from space hits it for up to 150 dmg in 18 m. 25 s cooldown. |
+| ✦ | 💖 **IMMORTAL HEART** | 💎 10 + 🪙 9000 | +100 max health and 8 HP/s healing, even in fights. |
+| ✦ | ⌛ **TIME LORD** | 💎 10 + 🪙 9000 | All cooldowns 50% shorter (stacks with Quick Charge). |
+| ✦ | 🦅 **SKY KING** | 💎 10 + 🪙 8000 | Jump as many times as you want in mid-air. |
+
 ## Multiplayer
 
 - **Online – public lobby**: everyone who clicks it ends up in the same world.
@@ -221,7 +236,7 @@ Killing a boss drops a golden gem with a gold light beam. Walk into it to unlock
 - **Finding each other:** a green 👤 arrow at the top points to the nearest player, and everyone far away has a green light beam over them. The richest player's beam is gold.
 - **Finding spawn:** once you leave the safe zone, a blue 🏠 SPAWN arrow appears, and a big blue beam with a SPAWN sign marks it from anywhere.
 - **Richest players:** a board at the top right ranks everyone by coins (then gems). The richest player gets a 👑 over their name.
-- **🎒 Drop & Give** (**Enter**, or the 🎒 button on phones): drop coins or gems in a bag in front of you, or give them straight to another player. You can't pick your own bag back up until you've stepped away from it. In the same panel, **📍 Find** makes the arrow follow one player. **🗑️ Drop** gets rid of a hook you don't want (tap twice); you can buy it again at any HOOK SHOP. The DOUBLE GEM HOOK prize can't be dropped.
+- **🎒 Drop & Give** (**Enter**, or the 🎒 button on phones): drop coins or gems in a bag in front of you, or give them straight to another player. You can't pick your own bag back up until you've stepped away from it. In the same panel, **📍 Find** makes the arrow follow one player. Pick a player under "Send to" and every hook gets a **🎁 Give** button (tap twice): they get it, you lose it. It says when they already have that hook. **🗑️ Drop** gets rid of a hook you don't want (tap twice); you can buy it again where it's sold. The DOUBLE GEM HOOK prize can't be dropped, only given.
 - It uses the free public PeerJS server and WebRTC. Several backup STUN servers are built in, and PeerJS falls back to a second CDN if unpkg is blocked.
 - **If some friends can't join** (stuck on "Joining…" / "Can't reach the host"): they're probably on mobile data, school/work Wi-Fi or a strict router, which needs a **TURN relay**. Make a free account at [metered.ca Open Relay](https://www.metered.ca/tools/openrelay/) (20 GB/month free), copy your app's credentials URL (`https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=...`) into `TURN_CREDENTIALS_URL` at the top of `js/net.js` and upload again. You can test one first by adding `?turn=<that url>` to the game link. Everyone (host too) gets it automatically.
 

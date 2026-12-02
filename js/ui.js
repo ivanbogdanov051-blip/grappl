@@ -21,6 +21,12 @@ body.touch.twohook .ab.parry { right: max(270px, calc(env(safe-area-inset-right)
 #touch.twohook #btnCancel { bottom: 120px; right: max(118px, calc(env(safe-area-inset-right) + 92px)); width: 54px; height: 54px; }
 @media (max-height: 500px) { #touch.twohook .tbtn.big, #touch.twohook #btnHook2 { bottom: 16px; width: 66px; height: 66px; } #touch.twohook #btnHook2 { right: max(98px, calc(env(safe-area-inset-right) + 72px)); } #touch.twohook #btnJump { right: max(174px, calc(env(safe-area-inset-right) + 148px)); bottom: 12px; } #touch.twohook #btnCancel { bottom: 92px; right: max(106px, calc(env(safe-area-inset-right) + 80px)); } }
 #hookBar span.busy { opacity: 0.45; }
+/* the secret RARE SHOP */
+#shop.rareshop .panel { border: 3px solid #ffd23a; background: linear-gradient(180deg, rgba(44,16,76,0.94), rgba(14,10,30,0.94)); box-shadow: 0 0 0 3px #24103a, 0 0 40px rgba(180,90,255,0.55); }
+#shop.rareshop h2 { color: #ffd23a; text-shadow: 0 0 12px rgba(255,210,58,0.6); }
+#shop.rareshop h3 { color: #e6ccff; }
+.upg.rarerow { background: rgba(255,210,58,0.08); border: 1px solid rgba(255,210,58,0.25); }
+.upg.rarerow .un { color: #ffe27a; }
 `;
 export class UI {
   constructor(game, isTouch) {
@@ -102,8 +108,8 @@ export class UI {
     const b = $('btnShoot');
     const pull = st === 2 || st === 3;
     const light = kind === 'lightrope', grab = kind === 'grabber';
-    const live = st === 1 && (kind === 'frost' || kind === 'boomerang' || kind === 'wind' || kind === 'warp'); // a second tap does something while it flies
-    b.textContent = held ? 'THROW' : pull ? (st === 3 ? 'YANK' : 'PULL') : live ? ({ frost: 'ICE', boomerang: 'CALL', wind: 'DASH', warp: 'WARP' }[kind]) : st === 1 || st === 4 ? '• • •' : grab ? 'GRAB' : kind === 'boomerang' ? 'THROW' : kind === 'warp' ? 'WARP' : 'SHOOT';
+    const live = st === 1 && (kind === 'frost' || kind === 'boomerang' || kind === 'wind' || kind === 'warp' || kind === 'zipline'); // a second tap does something while it flies
+    b.textContent = held ? 'THROW' : pull ? (st === 3 ? 'YANK' : kind === 'zipline' ? 'ZIP' : 'PULL') : live ? ({ frost: 'ICE', boomerang: 'CALL', wind: 'DASH', warp: 'WARP', zipline: 'ZIP' }[kind]) : st === 1 || st === 4 ? '• • •' : grab ? 'GRAB' : kind === 'boomerang' ? 'THROW' : kind === 'warp' ? 'WARP' : 'SHOOT';
     b.classList.toggle('pull', pull || held || live);
     b.classList.toggle('busy', !held && !live && (st === 1 || st === 4));
     $('btnCancel').classList.toggle('hidden', !(st === 1 || pull || held));
@@ -131,6 +137,9 @@ export class UI {
     if (kind === 'warp' && st === 1) tip = '🌀 Tap now to WARP to the hook';
     if (kind === 'warp' && st === 0 && warpCd) tip = '🌀 Warp recharging…';
     if (two && st === 0) tip = T ? '💎 HOOK 1: fast, strong, random effect · 👥 HOOK 2: summon your yellow grapplers' : '💎 Click: HOOK 1 (fast, strong, random effect) · Right-click: HOOK 2 (summons your yellow grapplers) · Q cancels';
+    if (kind === 'zipline' && st === 0) tip = T ? '🎢 Shoot, then steer the hook by dragging' : '🎢 Shoot, then steer the hook with your mouse';
+    if (kind === 'zipline' && st === 1) tip = T ? '🎢 Drag to steer · tap ZIP to ride the line · ✕ cancels' : '🎢 Mouse steers · click to ZIP along the line · Q cancels';
+    if (kind === 'zipline' && st === 2) tip = T ? '🎢 Line ready: tap ZIP to ride it' : '🎢 Line ready: click to ZIP along it';
     if (kind === 'magnet' && st === 0) tip = '🧲 The hook curves toward whoever is in front of you';
     if (kind === 'boomerang' && st === 1) tip = T ? '🪃 Boomerang out! Tap CALL to bring it back' : '🪃 Boomerang out! Click to call it back early';
     if (kind === 'frost' && st === 1) tip = T ? '❄️ Tap ICE to freeze a platform right there' : '❄️ Click again to freeze an ICE PLATFORM right there';
@@ -198,8 +207,8 @@ export class UI {
   }
   shopPrompt(v, type) {
     $('shopPrompt').classList.toggle('hidden', !v);
-    const name = type === 'passive' ? 'the Passive Shop' : type === 'hook' ? 'the Hook Shop' : 'the shop';
-    const btn = type === 'passive' ? '✦ PASSIVES' : type === 'hook' ? '🪝 HOOKS' : '🛒 SHOP';
+    const name = type === 'passive' ? 'the Passive Shop' : type === 'hook' ? 'the Hook Shop' : type === 'rare' ? 'the ✦ RARE SHOP ✦' : 'the shop';
+    const btn = type === 'passive' ? '✦ PASSIVES' : type === 'hook' ? '🪝 HOOKS' : type === 'rare' ? '✦ RARE' : '🛒 SHOP';
     if (v) $('shopPrompt').innerHTML = this.touch ? `Tap ${btn} to open ${name}` : `Press <b>E</b> to open ${name}`;
     $('btnShop').textContent = btn;
     $('btnShop').classList.toggle('hidden', !v);
@@ -290,26 +299,74 @@ export class UI {
       o.cd.style.height = (left / o.max) * 100 + '%';
       o.cd.textContent = left > 0 ? Math.ceil(left) : '';
       o.b.classList.toggle('ready', left <= 0);
-      o.b.classList.toggle('charged', (k === 'leap' && p.superShot > 0) || (k === 'shield' && p.shieldT > 0) || (k === 'glide' && p.glideT > 0) || (k === 'parry' && p.parryT > 0) || (k === 'cloak' && p.cloakT > 0) || (k === 'jetpack' && p.jetT > 0) || (k === 'vampire' && p.vampT > 0) || (k === 'rage' && p.rageT > 0) || (k === 'timewarp' && this.g.warpT > 0) || (k === 'snipe' && p.snipeT > 0) || (k === 'laser' && p.laserT > 0));
+      o.b.classList.toggle('charged', (k === 'leap' && p.superShot > 0) || (k === 'boost' && p.boostT > 0) || (k === 'shield' && p.shieldT > 0) || (k === 'glide' && p.glideT > 0) || (k === 'parry' && p.parryT > 0) || (k === 'cloak' && p.cloakT > 0) || (k === 'jetpack' && p.jetT > 0) || (k === 'vampire' && p.vampT > 0) || (k === 'rage' && p.rageT > 0) || (k === 'timewarp' && this.g.warpT > 0) || (k === 'snipe' && p.snipeT > 0) || (k === 'laser' && p.laserT > 0));
     }
   }
   openShop() { this.renderShop(); $('shop').classList.remove('hidden'); }
+  // the secret RARE SHOP: hooks, abilities and passives sold nowhere else (coins + gems)
+  renderRareShop(list) {
+    const g = this.g, gems = g.save.gems || 0, coins = g.save.coins;
+    const hint = document.createElement('div');
+    hint.className = 'shopHint';
+    hint.textContent = '✦ You found the secret RARE SHOP! No arrow ever points here and it hardly ever appears, so remember where it is. Everything here is sold ONLY in this shop.';
+    list.appendChild(hint);
+    const head = (t) => { const h = document.createElement('h3'); h.textContent = t; list.appendChild(h); };
+    const row = (title, desc, btn) => {
+      const r = document.createElement('div');
+      r.className = 'upg rarerow';
+      r.innerHTML = `<div class="uinfo"><div class="un">${title}</div><div class="ud">${desc}</div></div>`;
+      r.appendChild(btn); list.appendChild(r);
+    };
+    const price = (o) => `💎 ${o.gems} + 🪙 ${o.cost}`;
+    const buyBtn = (o, owned, ownedText, onBuy) => {
+      const b = document.createElement('button');
+      if (owned) { b.textContent = ownedText; b.disabled = true; return b; }
+      b.textContent = price(o);
+      b.disabled = gems < o.gems || coins < o.cost;
+      b.title = b.disabled ? `Needs ${o.gems} gems and ${o.cost} coins` : '';
+      b.onclick = onBuy;
+      return b;
+    };
+    head('🪝 Rare hooks');
+    const cur = g.hookKind();
+    for (const H of HOOKS) {
+      if (H.shop !== 'rare') continue;
+      const owned = !!(g.save.hooks || {})[H.key];
+      let b;
+      if (owned) { b = document.createElement('button'); b.textContent = cur === H.key ? '✓ EQUIPPED' : 'EQUIP'; b.disabled = cur === H.key; b.onclick = () => g.equipHook(H.key); }
+      else b = buyBtn(H, false, '', () => g.buyHook(H.key));
+      row(`${H.icon} ${H.name}`, `<i>${H.design}.</i> ${H.desc}${H.no ? `<br><span class="hkno">Doesn't work with: ${H.no}</span>` : ''}`, b);
+    }
+    head('⚡ Rare abilities');
+    for (const A of ABILITIES) {
+      if (A.shop !== 'rare') continue;
+      row(`${A.icon} ${A.name} <span class="pips">key ${A.hk} · ${A.cd}s cooldown</span>`, A.desc, buyBtn(A, !!g.save.abil[A.key], '✓ OWNED', () => g.buyAbility(A.key)));
+    }
+    head('✦ Rare passives (always on)');
+    for (const P of PASSIVES) {
+      if (P.shop !== 'rare') continue;
+      row(`${P.icon} ${P.name}`, P.desc, buyBtn(P, !!(g.save.passive || {})[P.key], '✓ OWNED', () => g.buyPassive(P.key)));
+    }
+  }
   closeShop() { $('shop').classList.add('hidden'); }
   renderShop() {
     const g = this.g;
     $('shopCoins').textContent = `🪙 ${g.save.coins} coins  ·  💎 ${g.save.gems || 0} gems`;
     const list = $('shopList');
     list.innerHTML = '';
-    const passive = g.shopMode === 'passive', hookShop = g.shopMode === 'hook';
-    $('shopTitle').textContent = passive ? '✦ Passive Shop' : hookShop ? '🪝 Hook Shop' : '🛒 Grapple Shop';
+    const passive = g.shopMode === 'passive', hookShop = g.shopMode === 'hook', rareShop = g.shopMode === 'rare';
+    $('shopTitle').textContent = passive ? '✦ Passive Shop' : hookShop ? '🪝 Hook Shop' : rareShop ? '✦ RARE SHOP ✦' : '🛒 Grapple Shop';
     $('shop').classList.toggle('passive', passive);
     $('shop').classList.toggle('hookshop', hookShop);
+    $('shop').classList.toggle('rareshop', rareShop);
+    if (rareShop) { this.renderRareShop(list); return; }
     if (hookShop) {
       const h = document.createElement('h3');
       h.textContent = 'Grappling hooks: paid with 💎 GEMS + coins. Bosses drop 5 gems, players you take out drop 2.';
       list.appendChild(h);
       const cur = g.hookKind();
       for (const H of HOOKS) {
+        if (H.shop === 'rare') continue; // only sold in the RARE SHOP
         const owned = H.key === 'normal' || !!(g.save.hooks || {})[H.key];
         const row = document.createElement('div');
         row.className = 'upg hookrow hk-' + H.key;
@@ -338,6 +395,7 @@ export class UI {
       h.textContent = 'Passives: buy once, always active. No button needed.';
       list.appendChild(h);
       for (const P of PASSIVES) {
+        if (P.shop === 'rare') continue; // only sold in the RARE SHOP
         const owned = !!(g.save.passive || {})[P.key];
         const row = document.createElement('div');
         row.className = 'upg passive';
@@ -400,7 +458,7 @@ export class UI {
     h2.textContent = '👑 Rare abilities: only dropped by bosses';
     list.appendChild(h2);
     for (const A of ABILITIES) {
-      if (!A.rare) continue;
+      if (!A.rare || A.shop === 'rare') continue;
       const owned = !!g.save.abil[A.key];
       const row = document.createElement('div');
       row.className = 'upg ability rare';

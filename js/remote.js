@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { makeCharacter, makeHookHead, Rope } from './models.js';
-const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem'];
-const HOOK_STYLE = { normal: [0x1d4d24, 0.035, 2.2], grabber: [0x1a1a1a, 0.06, 3.4], lightrope: [0xc9ccd0, 0.02, 1.6], boomerang: [0xff7a1a, 0.02, 4.2], frost: [0x9fe0ff, 0.03, 2.4], warp: [0x9b6bff, 0.016, 3], wind: [0xc8fff0, 0.02, 2.6], thunder: [0xffe14a, 0.024, 2.4], magma: [0xff5a1a, 0.03, 2.6], vine: [0x3f8a32, 0.036, 2.4], magnet: [0xb02020, 0.022, 2.8], harpoon: [0x8d939a, 0.018, 2.6], doublegem: [0x2a6bff, 0.055, 5] };
+const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem', 'zipline', 'omega'];
+const HOOK_STYLE = { normal: [0x1d4d24, 0.035, 2.2], grabber: [0x1a1a1a, 0.06, 3.4], lightrope: [0xc9ccd0, 0.02, 1.6], boomerang: [0xff7a1a, 0.02, 4.2], frost: [0x9fe0ff, 0.03, 2.4], warp: [0x9b6bff, 0.016, 3], wind: [0xc8fff0, 0.02, 2.6], thunder: [0xffe14a, 0.024, 2.4], magma: [0xff5a1a, 0.03, 2.6], vine: [0x3f8a32, 0.036, 2.4], magnet: [0xb02020, 0.022, 2.8], harpoon: [0x8d939a, 0.018, 2.6], doublegem: [0x2a6bff, 0.055, 5], zipline: [0x5ff2ff, 0.014, 2.6], omega: [0x7a3cff, 0.04, 3.2] };
 import { lerpAngle } from './noise.js';
 import { ENEMY_TYPES } from './enemytypes.js';
 

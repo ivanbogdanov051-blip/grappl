@@ -216,6 +216,20 @@ export function makeHookHead(variant = 'normal') {
     for (const s of [-1, 1]) { const b = new THREE.Mesh(boxGeo, metalMat); b.scale.set(0.012, 0.012, 0.07); b.position.set(s * 0.02, 0, -0.07); b.rotation.y = -s * 0.6; h.add(b); }
     return h;
   }
+  if (variant === 'zipline') {
+    // a sleek glowing-cyan dart with swept fins
+    const tip = new THREE.Mesh(GG.cone, sparkMat); tip.rotation.x = -Math.PI / 2; tip.position.z = -0.08; tip.scale.set(0.8, 1.6, 0.8); h.add(tip);
+    const body = new THREE.Mesh(boxGeo, whiteMat); body.scale.set(0.03, 0.03, 0.12); body.position.z = 0.03; h.add(body);
+    for (let i = 0; i < 4; i++) { const arm = new THREE.Group(); arm.rotation.z = (i / 4) * TAU; h.add(arm); const fin = new THREE.Mesh(boxGeo, sparkMat); fin.scale.set(0.008, 0.05, 0.07); fin.position.set(0, 0.035, 0.06); fin.rotation.x = 0.5; arm.add(fin); }
+    return h;
+  }
+  if (variant === 'omega') {
+    // a black crystal core with blazing purple prongs
+    const core = new THREE.Mesh(GG.fCrystal, blackMat); core.scale.set(1, 1, 1.8); core.position.z = -0.04; h.add(core);
+    const glow = new THREE.Mesh(GG.collar, boltMat); glow.rotation.x = Math.PI / 2; glow.position.z = 0.03; h.add(glow);
+    for (let i = 0; i < 4; i++) { const arm = new THREE.Group(); arm.rotation.z = (i / 4) * TAU + Math.PI / 4; h.add(arm); const p = new THREE.Mesh(GG.fCrystal, purpleMat); p.scale.set(0.35, 0.35, 1.6); p.position.set(0, 0.07, 0.02); p.rotation.x = -0.85; arm.add(p); }
+    return h;
+  }
   if (variant === 'lightrope') {
     const core = new THREE.Mesh(GG.lCone, greyMat); core.rotation.x = -Math.PI / 2; core.position.z = -0.04; h.add(core);
     for (let i = 0; i < 3; i++) {
@@ -274,7 +288,7 @@ export function makeGun(withHand) {
   tank.position.set(0.078, 0.03, 0.02);
   g.add(tank);
   const heads = {};
-  for (const k of ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem']) heads[k] = makeHookHead(k);
+  for (const k of ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem', 'zipline', 'omega']) heads[k] = makeHookHead(k);
   for (const k in heads) { heads[k].position.z = -0.38; heads[k].visible = k === 'normal'; g.add(heads[k]); }
   heads.grabber.scale.setScalar(1.5); heads.doublegem.scale.setScalar(1.15);
   const head = heads.normal;
@@ -282,7 +296,7 @@ export function makeGun(withHand) {
   const sleeve = new THREE.Mesh(GG.sleeve, stripeMat); sleeve.rotation.x = Math.PI / 2; sleeve.visible = false; g.add(sleeve);
   const spool2 = new THREE.Mesh(GG.lSpool, greyMat); spool2.rotation.z = Math.PI / 2; spool2.position.set(0, 0.1, 0.04); spool2.visible = false; g.add(spool2);
   // coloured rings for the other hooks
-  const skinRing = { boomerang: orangeMat, frost: iceMat, warp: purpleMat, wind: windMat, thunder: boltMat, magma: lavaMat, vine: leafMat, magnet: redMat, harpoon: steelMat, doublegem: gemMat };
+  const skinRing = { boomerang: orangeMat, frost: iceMat, warp: purpleMat, wind: windMat, thunder: boltMat, magma: lavaMat, vine: leafMat, magnet: redMat, harpoon: steelMat, doublegem: gemMat, zipline: sparkMat, omega: purpleMat };
   const rings = [r1, r2], ringMat = r1.material;
   const muzzle = new THREE.Object3D();
   muzzle.position.z = -0.38;
