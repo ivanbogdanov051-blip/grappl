@@ -1225,7 +1225,14 @@ export class World {
     const islands = [...this.islandsNear(x, z, r)].filter((I) => I.kind !== 'spawn' && Math.abs(I.y - y) < 80 + r);
     // 1. the hole in the ground
     if (op.g) {
-      const ok = islands.filter((I) => !(I.shop && Math.hypot(I.shop.x - x, I.shop.z - z) < r + 6));
+      const onGround = (I) => {
+        for (const [ox, oz] of [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+          const s = I.sample(x + ox * r, z + oz * r);
+          if (s && Math.abs(s.top - y) < Math.max(3, r * 0.6)) return true;
+        }
+        return false;
+      };
+      const ok = islands.filter((I) => !(I.shop && Math.hypot(I.shop.x - x, I.shop.z - z) < r + 6) && onGround(I));
       if (ok.length) {
         const h = { x, y: y + r * CRATER_UP, z, r, I: ok[0], Is: ok };
         for (const I of ok) I.holes.push(h);

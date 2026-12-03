@@ -434,7 +434,7 @@ class Game {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * TAU, r = i === 0 ? 0 : Math.sqrt(Math.random()) * spread;
       const q = new THREE.Vector3(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r);
-      this.addStrike(q, 0.9 + i * 0.18, fromEnemy ? 4.5 : 5, fromEnemy ? 24 : 30, ownerEnt, fromEnemy, true, fromEnemy ? 0 : 3.5);
+      this.addStrike(q, 0.9 + i * 0.18, fromEnemy ? 4.5 : 5, fromEnemy ? 24 : 30, ownerEnt, fromEnemy, true, fromEnemy ? (ownerEnt.T && ownerEnt.T.boss ? 3 : 0) : 3.5);
     }
     this.sfx.near('zip', ownerEnt.pos);
   }
@@ -634,11 +634,11 @@ class Game {
     for (const pl of targets) {
       if (pl.dead || inSafeZone(pl.pos) || pl.pos.distanceTo(e.pos) > 90) continue;
       const q = pl.pos.clone(); q.x += (Math.random() - 0.5) * 3; q.z += (Math.random() - 0.5) * 3;
-      this.addStrike(q, 1.3, 5, 28, e, true);
+      this.addStrike(q, 1.3, 5, 28, e, true, false, e.T && e.T.boss ? 3 : 0);
     }
     for (let i = 0; i < 2; i++) {
       const q = tg.pos.clone(); q.x += (Math.random() - 0.5) * 14; q.z += (Math.random() - 0.5) * 14;
-      this.addStrike(q, 1.0 + Math.random() * 0.8, 5, 28, e, true);
+      this.addStrike(q, 1.0 + Math.random() * 0.8, 5, 28, e, true, false, e.T && e.T.boss ? 3 : 0);
     }
     this.sfx.near('zip', e.pos);
   }
@@ -717,7 +717,7 @@ class Game {
           this.scene.add(s.bolt);
           s.bt = 0.3;
           this.blast(s.pos, s.owner, s.R, s.DMG, true, !s.fromEnemy, 1.2);
-          if (s.crater && !s.fromEnemy && s.owner.id === p.id) this.crater(s.pos, s.crater);
+          if (s.crater && (s.fromEnemy || s.owner.id === p.id)) this.crater(s.pos, s.crater);
           this.particles.burst(s.pos, s.fire ? 0xff8a3a : 0xbfe4ff, 30, 14, 0.25);
           if (s.fire) this.particles.burst(s.pos, 0x3a2a2a, 14, 8, 0.4);
           if (s.R >= 20) {
@@ -1067,6 +1067,7 @@ class Game {
     _v.copy(c); _v.y += 0.5;
     this.particles.burst(_v, 0xff6a3a, 40, 18, 0.5);
     this.particles.burst(_v, 0x5a4a3a, 25, 12, 0.4);
+    if (e.T && e.T.boss) this.crater(c.clone(), 7);
     if (c.distanceTo(this.player.pos) < 60) this.shake(0.7);
     this.sfx.near('thunk', c); this.sfx.near('hurt', c);
   }

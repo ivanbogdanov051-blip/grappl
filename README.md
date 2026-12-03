@@ -225,6 +225,11 @@ Strong weapons blow **craters** into sky islands and **wreck buildings**: walls 
 | 🎆 Missile Barrage | 3.5 m per missile |
 | 💣 Hook Bomb | 3 m |
 | ☄️ OMEGA HOOK | 2.6 m on every hit |
+| 👑 Boss **Titan Slam** (Sky Titan, Gem Master) | 7 m where the boss stands |
+| 👑 Boss **lightning** (Thunder King, Gem Master) | 3 m per bolt |
+| 👑 Boss **meteors** (Inferno Lord, Gem Master) | 3 m per meteor |
+
+Bosses wreck islands too (the Stone Colossus already rips boulders out of the ground). Ordinary enemies don't make craters.
 
 Explosions in mid-air don't dig a hole but still wreck any building they hit. The spawn island, the safe zone and shops can't be damaged: a crater near the safe zone shrinks so it stops at the edge.
 
