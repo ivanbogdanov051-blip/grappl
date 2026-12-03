@@ -219,7 +219,7 @@ Strong weapons blow **craters** into sky islands and **wreck buildings**: walls 
 | Weapon | Crater |
 |---|---|
 | ☢️ NUKE | **26 m**, about 12 m deep (+ small craters from its meteor ring) |
-| 🛰️ ORBITAL STRIKE | **20 m**, about 9 m deep |
+| 🛰️ ORBITAL STRIKE | 18 m on impact, 12 m craters along the path you steer it, **30 m** (about 13 m deep) at the end |
 | ⚡ Thunder Strike | 4 m |
 | ☄️ Meteor Storm | 3.5 m per meteor |
 | 🎆 Missile Barrage | 3.5 m per missile |
@@ -243,7 +243,7 @@ About 1 in 8 shops is a **RARE SHOP**: a dark purple roof with gold stripes, a c
 | 🪝 | ☄️ **OMEGA HOOK** | 💎 18 + 🪙 10000 | 60% faster, 50% further, 3× damage, **explodes** on everything it hits (35 dmg in 6 m), pulls launch you 60% harder. |
 | ⚡ | 🚀 **SUPER BOOST** (Caps Lock) | 💎 8 + 🪙 6000 | For 10 s you move **10× faster** whenever your feet are off the ground. 20 s cooldown. |
 | ⚡ | ⏱️ **TIME STOP** (Backspace) | 💎 10 + 🪙 7000 | Freezes every enemy and player within 80 m for 6 s, 30 dmg each. 30 s cooldown. |
-| ⚡ | 🛰️ **ORBITAL STRIKE** (Delete) | 💎 12 + 🪙 8000 | Mark any spot up to 250 m away: 1.2 s later a beam from space hits it for up to 150 dmg in 18 m. 25 s cooldown. |
+| ⚡ | 🛰️ **ORBITAL STRIKE** (Delete) | 💎 12 + 🪙 8000 | A red targeting laser locks on for 1.5 s, then a giant beam from space **burns for 4.5 s** and you **steer it with your aim**: 250 dmg impact, about 300 dmg per second inside the beam, a 300 dmg finale, tons of sparks, fire and debris. It melts 12 m craters as it moves and leaves a 30 m crater. Other players see the beam too. 25 s cooldown. |
 | ✦ | 💖 **IMMORTAL HEART** | 💎 10 + 🪙 9000 | +100 max health and 8 HP/s healing, even in fights. |
 | ✦ | ⌛ **TIME LORD** | 💎 10 + 🪙 9000 | All cooldowns 50% shorter (stacks with Quick Charge). |
 | ✦ | 🦅 **SKY KING** | 💎 10 + 🪙 8000 | Jump as many times as you want in mid-air. |

@@ -84,14 +84,14 @@ class Game {
     this.world = new World(this.scene, { loadRadius: loadR, shadows: hi });
     this.world.camera = this.camera;
     this.clouds = new Clouds(this.scene, hi, this.fogColor, this.viewDist);
-    this.particles = new Particles(this.scene);
+    this.particles = new Particles(this.scene, hi ? 1500 : 700);
     this.grass = new Grass(this.scene, this.world, hi, CHUNK);
     this.dust = new Dust(this.scene, hi ? 350 : 160);
     this.grab = new Grab(this);
     this.superBoss = new SuperBoss(this);
     this.editLog = []; this.editSeen = new Set();
     this.camDip = 0; this.stepT = 0;
-    this.strikes = []; this.wells = []; this.missiles = []; this.loot = []; this.zaps = []; this.mines = []; this.spawnQueue = []; this.dots = []; this.bags = []; this.decoys = []; this.warpT = 0; this.timedOps = [];
+    this.strikes = []; this.wells = []; this.missiles = []; this.loot = []; this.zaps = []; this.mines = []; this.spawnQueue = []; this.dots = []; this.bags = []; this.decoys = []; this.warpT = 0; this.timedOps = []; this.orbitals = [];
     this.fxGeo = { ring: new THREE.RingGeometry(0.78, 1, 40), bolt: new THREE.CylinderGeometry(0.35, 0.7, 240, 8, 1, true), ball: new THREE.SphereGeometry(1, 16, 12), mine: new THREE.CylinderGeometry(0.55, 0.65, 0.22, 16), gem: new THREE.OctahedronGeometry(1, 0), beam: new THREE.CylinderGeometry(0.8, 0.8, 90, 10, 1, true) };
     this.sfx = new Sfx();
     this.ui = new UI(this, isTouch);
@@ -705,6 +705,7 @@ class Game {
     this.ui.feed(`👑 ${A.name} dropped (follow the gold beam)`, 'me');
   }
   updateFx(dt) {
+    this.updateOrbitals(dt);
     const p = this.player;
     for (let i = this.strikes.length - 1; i >= 0; i--) {
       const s = this.strikes[i];
@@ -1098,6 +1099,119 @@ class Game {
     if (dp < 40) this.shake(0.8 * (1 - dp / 40) + 0.2);
     this.sfx.thunk(); this.sfx.hurt(); this.sfx.hit();
   }
+  // ---- ORBITAL STRIKE: 1.5 s targeting laser, then a beam from space burns for 4.5 s. You steer it with your aim.
+  orbitalStrike(p, at, remoteId) {
+    if (!this.fxGeo.orbCyl) this.fxGeo.orbCyl = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
+    const beam = (r, color) => {
+      const m = new THREE.Mesh(this.fxGeo.orbCyl, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false }));
+      m.scale.set(r, 900, r); m.frustumCulled = false; this.scene.add(m); return m;
+    };
+    const ring = new THREE.Mesh(this.fxGeo.ring, new THREE.MeshBasicMaterial({ color: 0xff3a3a, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2; this.scene.add(ring);
+    const o = {
+      id: remoteId || this.sid + '-orb-' + Math.floor(Math.random() * 1e9), remote: !!remoteId, owner: p ? this.ownerOf(p) : null,
+      pos: at.clone(), to: at.clone(), t: 0, charge: 1.5, dur: 4.5, tick: 0, craterT: 0.8, fxT: 0, sendT: 0, seen: performance.now(), hit: false,
+      laser: beam(0.4, 0xff3030), glow: beam(9, 0x4aa8ff), outer: beam(5.5, 0xbfe8ff), core: beam(2.2, 0xffffff), ring,
+    };
+    this.orbitals.push(o);
+    return o;
+  }
+  orbitalRemote(m) {
+    if (![m.x, m.y, m.z, m.ot].every((v) => isFinite(+v)) || !m.id) return;
+    let o = this.orbitals.find((q) => q.id === m.id);
+    if (!o) { if (m.end) return; o = this.orbitalStrike(null, new THREE.Vector3(+m.x, +m.y, +m.z), String(m.id)); }
+    o.to.set(+m.x, +m.y, +m.z); o.t = Math.max(o.t, +m.ot); o.seen = performance.now();
+    if (m.end) o.t = o.charge + o.dur;
+  }
+  updateOrbitals(dt) {
+    const p = this.player;
+    for (let i = this.orbitals.length - 1; i >= 0; i--) {
+      const o = this.orbitals[i];
+      o.t += dt;
+      const firing = o.t >= o.charge, f = firing ? (o.t - o.charge) / o.dur : 0;
+      if (!o.remote) {
+        // steer toward your crosshair (up to 250 m away), 18 m/s
+        if (!p.dead) {
+          const fw = p.forward(_x), wh = this.world.raycast(this.camera.position, fw, 250);
+          if (wh) o.to.copy(wh.point);
+        }
+        o.sendT -= dt;
+        if (this.net && o.sendT <= 0) { o.sendT = 0.2; this.net.send({ t: 'orb', id: o.id, x: +o.pos.x.toFixed(1), y: +o.pos.y.toFixed(1), z: +o.pos.z.toFixed(1), ot: +o.t.toFixed(2) }); }
+      } else if (performance.now() - o.seen > 2500) o.t = o.charge + o.dur; // lost the owner
+      _w.subVectors(o.to, o.pos);
+      const dl = _w.length(), step = (o.remote ? 40 : 18) * dt;
+      if (dl > step) o.pos.addScaledVector(_w, step / dl); else o.pos.copy(o.to);
+      const gy = this.world.groundAt(o.pos.x, o.pos.y + 8, o.pos.z);
+      if (gy !== null && Math.abs(gy - o.pos.y) < 14) o.pos.y += (gy - o.pos.y) * Math.min(1, 8 * dt);
+      for (const m of [o.laser, o.glow, o.outer, o.core]) m.position.set(o.pos.x, o.pos.y + 450, o.pos.z);
+      o.ring.position.set(o.pos.x, o.pos.y + 0.4, o.pos.z);
+      const near = o.pos.distanceTo(p.pos) < 260;
+      if (!firing) {
+        // locking on: flickering red laser and a shrinking target ring
+        o.laser.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(this.time * 30));
+        o.ring.scale.setScalar(26 - 12 * (o.t / o.charge));
+        o.ring.material.opacity = 0.5 + 0.4 * Math.abs(Math.sin(this.time * 12));
+        o.fxT -= dt;
+        if (near && o.fxT <= 0) { o.fxT = 0.05; _v.copy(o.pos); _v.y += 0.3; this.particles.burst(_v, 0xff3a3a, 4, 6, 0.25); }
+      } else {
+        if (!o.hit) {
+          // IMPACT
+          o.hit = true; o.laser.visible = false;
+          if (!o.remote) { this.blast(o.pos, o.owner, 24, 250, true, true, 0.7); this.crater(o.pos.clone(), 18); } // light knockback: victims stay in the beam
+          if (near) {
+            for (let k = 0; k < 6; k++) { _v.copy(o.pos); _v.y += k * 5; this.particles.burst(_v, [0xffffff, 0xbfe8ff, 0xffd23a, 0xff7a2a][k % 4], 60, 30 + k * 5, 0.8); }
+            this.particles.burst(o.pos, 0x6e5136, 60, 24, 0.9); this.particles.burst(o.pos, 0x2a2020, 40, 16, 1.1);
+          }
+          const dp = o.pos.distanceTo(p.pos);
+          if (dp < 180) { this.shake(1.3 * (1 - dp / 180) + 0.3); this.hurtV = Math.max(this.hurtV, 0.25); }
+          this.sfx.near('thunk', o.pos); this.sfx.near('hit', o.pos); this.sfx.near('hurt', o.pos);
+        }
+        // the beam burns: pulsing width, fading out at the very end
+        const fade = f > 0.9 ? (1 - f) / 0.1 : Math.min(1, f * 8 + 0.3), pulse = 1 + Math.sin(this.time * 34) * 0.08;
+        o.glow.material.opacity = 0.18 * fade; o.glow.scale.set(9 * pulse, 900, 9 * pulse);
+        o.outer.material.opacity = 0.5 * fade; o.outer.scale.set(5.5 * pulse, 900, 5.5 * pulse);
+        o.core.material.opacity = 0.95 * fade; o.core.scale.set(2.2 / pulse, 900, 2.2 / pulse);
+        o.ring.material.color.set(0x9fdcff); o.ring.scale.setScalar(16 + Math.sin(this.time * 20) * 2); o.ring.material.opacity = 0.6 * fade;
+        if (!o.remote) {
+          o.tick -= dt;
+          if (o.tick <= 0) { o.tick = 0.2; this.blast(o.pos, o.owner, 18, 60, true, true, 0.08); }
+          o.craterT -= dt;
+          if (o.craterT <= 0) { o.craterT = 1.1; this.crater(o.pos.clone(), 12); }
+        }
+        // particles: sparks up the beam, fire and molten debris at the bottom, shock rings
+        o.fxT -= dt;
+        if (near && o.fxT <= 0) {
+          o.fxT = 1 / 30;
+          for (let k = 0; k < 3; k++) {
+            _v.set(o.pos.x + (Math.random() - 0.5) * 9, o.pos.y + Math.random() * 45, o.pos.z + (Math.random() - 0.5) * 9);
+            this.particles.burst(_v, Math.random() < 0.5 ? 0xffffff : 0x9fdcff, 4, 12, 0.35);
+          }
+          _v.copy(o.pos); _v.y += 0.5;
+          this.particles.burst(_v, Math.random() < 0.5 ? 0xffb020 : 0xff5a1a, 7, 20, 0.55);
+          this.particles.burst(_v, Math.random() < 0.5 ? 0x6e5136 : 0x3a2a2a, 4, 24, 0.65);
+          if (Math.random() < 0.15) { for (let k = 0; k < 16; k++) { const a = (k / 16) * TAU; _v.set(o.pos.x + Math.cos(a) * 10, o.pos.y + 0.6, o.pos.z + Math.sin(a) * 10); this.particles.burst(_v, 0xbfe8ff, 1, 6, 0.4); } }
+        }
+        if (o.pos.distanceTo(p.pos) < 120) this.shakeAmt = Math.max(this.shakeAmt, 0.35);
+        if (f >= 1) {
+          // FINALE: one last huge explosion and a 30 m crater
+          if (!o.remote) {
+            this.blast(o.pos, o.owner, 28, 300, true, true, 2.6);
+            this.crater(o.pos.clone(), 30);
+            if (this.net) this.net.send({ t: 'orb', id: o.id, x: o.pos.x, y: o.pos.y, z: o.pos.z, ot: o.t, end: 1 });
+          }
+          if (near) {
+            for (let k = 0; k < 8; k++) { _v.copy(o.pos); _v.y += k * 6; this.particles.burst(_v, [0xffffff, 0xffd23a, 0xff7a2a, 0x9fdcff][k % 4], 55, 34 + k * 5, 0.9); }
+            this.particles.burst(o.pos, 0x2a2020, 70, 20, 1.2); this.particles.burst(o.pos, 0x6e5136, 70, 30, 1);
+          }
+          const dp = o.pos.distanceTo(p.pos);
+          if (dp < 200) { this.shake(1.5 * (1 - dp / 200) + 0.3); this.hurtV = Math.max(this.hurtV, 0.3); }
+          this.sfx.near('thunk', o.pos); this.sfx.near('hurt', o.pos);
+          for (const m of [o.laser, o.glow, o.outer, o.core, o.ring]) { this.scene.remove(m); m.material.dispose(); }
+          this.orbitals.splice(i, 1);
+        }
+      }
+    }
+  }
   // strong weapons blow craters into islands and wreck buildings. Sent to everyone as a world edit.
   crater(at, r) {
     if (!at || !(r > 0)) return;
@@ -1425,6 +1539,7 @@ class Game {
       case 'throw': if (m.owner !== this.player.id) this.grab.fromNet(m); break;
       case 'bagTake': { const b = this.bags.find((x) => x.id === m.id); if (b) this.removeBag(b); break; }
       case 'leave': this.removeOwner(m.id); break;
+      case 'orb': this.orbitalRemote(m); break;
       case 'gift': this.social.onGift(m); break;
     }
   }

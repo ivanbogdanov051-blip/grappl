@@ -75,7 +75,7 @@ ABILITIES.push(
 ABILITIES.push(
   { key: 'boost', icon: '🚀', name: 'SUPER BOOST', rare: 'RARE SHOP', shop: 'rare', cost: 6000, gems: 8, cd: 20, hk: '⇪', code: 'CapsLock', desc: 'For 10 s you move 10× faster whenever your feet are off the ground: jump, then steer. Works great after a pull or a zipline.' },
   { key: 'timestop', icon: '⏱️', name: 'TIME STOP', rare: 'RARE SHOP', shop: 'rare', cost: 7000, gems: 10, cd: 30, hk: '⌫', code: 'Backspace', desc: 'Freeze EVERY enemy and player within 80 m for 6 s and deal 30 dmg to each. Bosses thaw faster.' },
-  { key: 'orbital', icon: '🛰️', name: 'ORBITAL STRIKE', rare: 'RARE SHOP', shop: 'rare', cost: 8000, gems: 12, cd: 25, hk: 'Del', code: 'Delete', desc: 'Mark any spot up to 250 m away. 1.2 s later a beam from space hits it: up to 150 dmg in 18 m. You are immune to your own strike.' },
+  { key: 'orbital', icon: '🛰️', name: 'ORBITAL STRIKE', rare: 'RARE SHOP', shop: 'rare', cost: 8000, gems: 12, cd: 25, hk: 'Del', code: 'Delete', desc: 'Mark any spot up to 250 m away. A targeting laser locks on, then a giant beam from space BURNS it for 4.5 s and you STEER it with your aim. Impact blast up to 250 dmg, about 300 dmg every second inside the beam, and a final 300 dmg explosion. It melts craters as it moves and leaves a 30 m crater at the end. You are immune to your own beam.' },
 );
 export const ABILITY = Object.fromEntries(ABILITIES.map((a) => [a.key, a]));
 // keyboard key for every ability (first ten use 1-9, 0)

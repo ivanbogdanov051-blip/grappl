@@ -538,8 +538,8 @@ export class Player {
         let pt = wh ? wh.point.clone() : o.clone().addScaledVector(f, 120);
         const eh = g.hitTestEntities(o, f, wh ? wh.dist : 250, this.id, false);
         if (eh) pt = o.clone().addScaledVector(f, eh.dist);
-        g.addStrike(pt, 1.2, 18, 150, this, false, false, 20);
-        g.sfx.parry(); g.ui.toast('🛰️ ORBITAL STRIKE incoming!');
+        g.orbitalStrike(this, pt);
+        g.sfx.parry(); g.ui.toast('🛰️ ORBITAL STRIKE locking on… aim to steer the beam!');
         break;
       }
       case 'rewind': {
