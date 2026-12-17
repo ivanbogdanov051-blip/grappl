@@ -9,7 +9,7 @@ import { World, SPAWN, CHUNK, KILL_Y, inSafeZone, SAFE_RADIUS } from './world.js
 import { Player, HOOK, MODE_HOOK } from './player.js';
 import { Enemy } from './enemy.js';
 import { Remote } from './remote.js';
-import { Net } from './net.js';
+import { Net, IN_ARENA, onlineAvailable, store, setupInstall, installArenaTest } from './platform.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Sfx } from './audio.js';
@@ -29,14 +29,13 @@ addEventListener('unhandledrejection', (e) => window.__errs.push('promise: ' + S
 
 const TAU = Math.PI * 2;
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const SAVE_KEY = 'skygrapple_save_v1';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
 const HOOK_KINDS = ['normal', 'grabber', 'lightrope', 'boomerang', 'frost', 'warp', 'wind', 'thunder', 'magma', 'vine', 'magnet', 'harpoon', 'doublegem', 'zipline', 'omega'];
 const ROPE_STYLE = { normal: [0x23262b, 0.03], grab: [0x1a1a1a, 0.055], light: [0xcfd3d8, 0.016], frost: [0x9fe0ff, 0.026], warp: [0x9b6bff, 0.014], wind: [0xc8fff0, 0.018], thunder: [0xffe14a, 0.022], magma: [0xff5a1a, 0.03], vine: [0x3f8a32, 0.036], magnet: [0xb02020, 0.02], harpoon: [0x8d939a, 0.016], gem: [0x2a6bff, 0.055], zip: [0x5ff2ff, 0.014], omega: [0x7a3cff, 0.04] };
 
 function loadSave() {
   const def = { name: '', coins: 0, up: {}, abil: {}, quality: isTouch ? 'low' : 'high' };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') }; } catch (e) { return def; }
+  return store.load(def);
 }
 function genCode() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -45,11 +44,24 @@ function genCode() {
   return s;
 }
 
+// no graphics card (or drivers switched off): the browser draws everything on the processor
+function softwareRenderer() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+    return /swiftshader|llvmpipe|software|basic render/i.test(name);
+  } catch (e) { return false; }
+}
+
 class Game {
   constructor() {
     this.save = loadSave();
     this.stats = computeStats(this.save.up, this.save.passive);
     this.quality = this.save.quality;
+    const noGpu = (this.noGpu = IN_ARENA && softwareRenderer());
+    if (noGpu) this.quality = 'low'; // only for this session, the saved setting stays
     const hi = this.quality === 'high';
     this.name = 'Player';
     this.sid = Math.random().toString(36).slice(2, 8);
@@ -119,9 +131,41 @@ class Game {
     if (this.save.musicVol === undefined) this.save.musicVol = 0.5;
     this.sfx.music.setVolume(this.save.musicVol);
     this.ui.renderAbilities();
+    this.sentHook = '0';
+    if (IN_ARENA) {
+      this.baseObjs = new Set(this.scene.children); // what stays in the scene when you go back to the menu
+      for (const b of this.world.built.values()) this.baseObjs.delete(b.group);
+      const flush = () => this.persist(true);
+      addEventListener('pagehide', flush);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+    }
     addEventListener('resize', () => this.resize());
     this.clock = new THREE.Clock();
+    this.lite = 0; this.slowN = 0; this.slowT = 0;
+    this.menuT = noGpu ? 0.5 : 0; // without a graphics card the buttons come first, the view behind them a moment later
+    if (noGpu) while (this.lite < 4) this.lighten();
     r.setAnimationLoop(() => this.loop());
+  }
+  // Arena: a slow computer gets simpler graphics step by step until the game is playable. The rules stay the same
+  lighten() {
+    const n = ++this.lite, r = this.renderer;
+    r.setPixelRatio(Math.min(devicePixelRatio, [1, 1, 0.75, 0.5, this.noGpu ? 0.28 : 0.35][n]));
+    if (this.composer) { this.composer.dispose(); this.composer = null; }
+    if (n >= 2 && r.shadowMap.enabled) { this.sun.castShadow = false; }
+    if (n >= 3) { this.grass.off(); this.dust.points.visible = false; }
+    if (n >= 4) {
+      this.world.loadR = Math.min(this.world.loadR, 3); this.world.lastC = null;
+      this.viewDist = this.world.loadR * CHUNK;
+      const d = 1.35 / this.viewDist;
+      if (this.superBoss.fog0 !== undefined) this.superBoss.fog0 = d; else this.scene.fog.density = d;
+    }
+  }
+  watchSpeed(dt) {
+    if (this.lite >= 4 || document.hidden || dt > 2 || this.time < 1) { this.slowN = this.slowT = 0; return; }
+    this.slowN++; this.slowT += dt;
+    if (this.slowT < 2) return;
+    if (this.slowT / this.slowN > 0.045) this.lighten();
+    this.slowN = this.slowT = 0;
   }
 
   // ---------------------------------------------------------- setup
@@ -136,6 +180,8 @@ class Game {
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 38), THREE.MathUtils.degToRad(140));
     set(sky);
     this.scene.add(sky);
+    if (this.noGpu) this.envTex = null; // reflections are too much for a processor: brighter plain light instead
+    else {
     // environment lighting from the sky
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene();
@@ -143,8 +189,9 @@ class Game {
     this.envTex = pmrem.fromScene(envScene).texture;
     this.scene.environment = this.envTex;
     pmrem.dispose();
+    }
 
-    this.hemi = new THREE.HemisphereLight(0xc6dcff, 0x4f5a3c, 0.42);
+    this.hemi = new THREE.HemisphereLight(0xc6dcff, 0x4f5a3c, this.noGpu ? 1.5 : 0.42);
     this.scene.add(this.hemi);
     const sun = (this.sun = new THREE.DirectionalLight(0xffe6c8, 3.1));
     sun.castShadow = hi;
@@ -191,17 +238,29 @@ class Game {
     this.camera.updateProjectionMatrix();
     this.gunCam.updateProjectionMatrix();
   }
-  persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); } catch (e) { /* ignore */ } }
+  // valuables: coins, gems, upgrades, abilities, passives, hooks. In Arena a burst of coin pickups becomes one write;
+  // purchases, gifts and deaths (now = true) are written right away
+  persist(now) {
+    if (!IN_ARENA) { store.saveProgress(this.save); return; }
+    if (now) { clearTimeout(this.saveT); this.saveT = null; store.saveProgress(this.save); store.saveSettings(this.save); }
+    else if (!this.saveT) this.saveT = setTimeout(() => this.persist(true), 400);
+  }
+  // personal settings: name, look speed, music, graphics, button bar, selected hook
+  persistSettings() {
+    if (!IN_ARENA) { store.saveSettings(this.save); return; }
+    clearTimeout(this.setT);
+    this.setT = setTimeout(() => store.saveSettings(this.save), 250);
+  }
 
   // ---------------------------------------------------------- flow
   start(mode, code) {
     this.name = (this.ui.name() || 'Player').slice(0, 16);
     this.save.name = this.name;
-    this.persist();
+    this.persist(true);
     this.sfx.init();
     this.sfx.playMusic();
-    if (mode !== 'solo' && typeof window.Peer === 'undefined') {
-      this.ui.menuStatus('Multiplayer library failed to load (offline?). Try Solo.');
+    if (mode !== 'solo' && !onlineAvailable()) {
+      this.ui.menuStatus(IN_ARENA ? 'Online play works on the IU Arena site. Try Solo.' : 'Multiplayer library failed to load (offline?). Try Solo.');
       return;
     }
     this.running = true;
@@ -209,18 +268,20 @@ class Game {
     this.ui.showHud(true);
     this.player.respawn();
     if (mode === 'solo') this.ui.net('');
-    else {
-      let room;
-      if (mode === 'public') { room = 'skygrapple-public-v1'; this.roomLabel = 'Public lobby'; this.roomCode = null; }
-      else { this.roomCode = mode === 'create' ? genCode() : code; room = 'skygrapple-room-' + this.roomCode; this.roomLabel = 'Room ' + this.roomCode; }
-      this.startNet(room);
-    }
+    else this.goOnline(mode, code);
     if (!isTouch) this.input.lock();
-    else { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
-    this.ui.toast(isTouch ? 'Aim with the right side · SHOOT your hook, then PULL!' : 'Click to SHOOT your hook, click again to PULL!');
+    else if (!IN_ARENA) { try { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignore */ } }
+    this.ui.toast(isTouch ? 'Aim with the right side · SHOOT your hook, then PULL!' : IN_ARENA ? 'Click: SHOOT, click again: PULL · Mouse at the edge keeps turning · Esc: pause' : 'Click to SHOOT your hook, click again to PULL!');
+  }
+  goOnline(mode, code) {
+    if (this.net || !onlineAvailable()) return;
+    let room;
+    if (mode === 'public') { room = 'skygrapple-public-v1'; this.roomLabel = IN_ARENA ? 'Arena room' : 'Public lobby'; this.roomCode = null; }
+    else { this.roomCode = mode === 'create' ? genCode() : code; room = 'skygrapple-room-' + this.roomCode; this.roomLabel = 'Room ' + this.roomCode; }
+    this.startNet(room);
   }
   sens() { return this.save.sens || 1; }
-  pause() { if (!this.running) return; this.ui.showPause(true); }
+  pause() { if (!this.running) return; if (IN_ARENA && !isTouch) this.input.unlock(); this.ui.showPause(true); }
   onLockError() {
     // browsers refuse to re-lock the mouse for ~1s after Esc: keep the pause menu up so Resume can be clicked again
     if (!this.running || isTouch || this.shopOpen) return;
@@ -254,7 +315,7 @@ class Game {
     if (!this.nearShop || this.player.dead) return;
     this.shopOpen = true;
     this.shopMode = this.nearShop.type || (this.nearShop.passive ? 'passive' : 'normal');
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.input.unlock();
     this.ui.openShop();
   }
   // 🎒 drop / give panel (Enter, or the 🎒 button on phones). It reuses shopOpen so the game ignores aiming while it's up
@@ -263,7 +324,7 @@ class Game {
     if (this.shopOpen) { if (this.bagOpen) this.closeShop(); return; }
     if (this.player.dead) return;
     this.shopOpen = true; this.bagOpen = true;
-    if (document.pointerLockElement) document.exitPointerLock();
+    this.input.unlock();
     this.social.show();
   }
   closeShop() {
@@ -272,9 +333,10 @@ class Game {
     this.ui.closeShop();
     if (!isTouch) this.input.lock();
   }
-  buy(key) {
+  // `from` = the level the button was drawn for: the same purchase arriving twice buys one level, not two
+  buy(key, from) {
     const lv = this.save.up[key] || 0;
-    if (lv >= MAX_LEVEL) return;
+    if (lv >= MAX_LEVEL || (from !== undefined && from !== lv)) return;
     const cost = COSTS[lv];
     if (this.save.coins < cost) return;
     this.save.coins -= cost;
@@ -282,7 +344,7 @@ class Game {
     const oldMax = this.stats.health;
     this.stats = computeStats(this.save.up, this.save.passive);
     if (key === 'health') this.player.hp += this.stats.health - oldMax;
-    this.persist();
+    this.persist(true);
     this.sfx.buy();
     this.ui.renderShop();
   }
@@ -292,7 +354,7 @@ class Game {
     this.save.coins -= P.cost; this.save.gems = (this.save.gems || 0) - (P.gems || 0);
     this.save.passive[key] = true;
     this.stats = computeStats(this.save.up, this.save.passive);
-    this.persist();
+    this.persist(true);
     this.sfx.buy(); this.sfx.kill();
     this.ui.renderShop();
     this.ui.toast(`${P.icon} ${P.name} is now always active!`);
@@ -306,7 +368,7 @@ class Game {
     if (p.held) this.grab.dropHeld(p);
     if (p.hook.state !== HOOK.IDLE) p.hook.state = HOOK.RETRACT;
     if (p.hook2.state !== HOOK.IDLE) p.hook2.state = HOOK.RETRACT;
-    this.save.hookSel = key; this.persist();
+    this.save.hookSel = key; this.persistSettings();
     this.gun.setVariant(key);
     this.ui.hookLabel(key, this.ownedHooks().length);
     if (!quiet) { const H = HOOK_DEF[key]; this.ui.toast(`${H.icon} ${H.name} equipped`); this.sfx.cancel(); }
@@ -323,7 +385,7 @@ class Game {
     if (!H || key === 'normal' || this.save.hooks[key] || H.reward) return; // reward hooks can't be bought
     if (this.save.gems < H.gems || this.save.coins < H.cost) return;
     this.save.gems -= H.gems; this.save.coins -= H.cost; this.save.hooks[key] = true;
-    this.persist();
+    this.persist(true);
     this.sfx.buy(); this.sfx.kill();
     this.equipHook(key, true);
     this.ui.renderShop();
@@ -366,7 +428,7 @@ class Game {
     this.save.abil[key] = true;
     const full = key !== 'parry' && this.ui.barCount() >= this.ui.maxBar();
     if (full) this.save.hidden[key] = true; else delete this.save.hidden[key];
-    this.persist();
+    this.persist(true);
     this.sfx.buy();
     this.ui.renderShop();
     this.ui.renderAbilities();
@@ -903,7 +965,7 @@ class Game {
       if (!p.dead && p.pos.distanceTo(L.pos) < 3.2) {
         const A = ABILITY[L.key];
         this.save.abil[L.key] = true;
-        this.persist();
+        this.persist(true);
         this.ui.renderAbilities();
         this.ui.toast(`${A.icon} RARE ABILITY UNLOCKED: ${A.name}! (key ${A.hk})`);
         this.sfx.buy(); this.sfx.kill();
@@ -1387,7 +1449,7 @@ class Game {
     if (!at && p.lastGround) at = p.lastGround.clone();
     if (!at) at = p.pos.clone();
     if (n > 0) {
-      this.save.coins = 0; this.persist();
+      this.save.coins = 0; this.persist(true);
       this.dropCoinBag(at, n);
       this.ui.deathCoins(n);
     } else this.ui.deathCoins(0);
@@ -1475,13 +1537,15 @@ class Game {
   startNet(room) {
     this.ui.net('Connecting…');
     this.net = new Net({
-      onReady: (id) => { this.player.id = id; this.ui.toast(this.net.isHost ? '🌐 You are hosting' : '🌐 Connected!'); },
+      game: this,
+      getState: () => this.stateMsg(),
+      onReady: (id) => { this.player.id = id; this.sentHook = '0'; this.ui.toast(this.net.isHost ? '🌐 You are hosting' : '🌐 Connected!'); },
       onMessage: (m) => this.onNet(m),
       onLeave: (id) => this.removeOwner(id),
       onHostLost: () => { for (const id of [...this.remotes.keys()]) this.removeRemote(id); },
       onStatus: (s) => { this.netStatus = s; },
     });
-    this.net.start(room);
+    this.net.start(IN_ARENA ? this.sid : room);
   }
   removeRemote(id) {
     const r = this.remotes.get(id);
@@ -1506,7 +1570,7 @@ class Game {
           this.remotes.set(ps.id, r);
           this.ui.feed(`${r.name} joined`);
           // catch them up on every hole, ripped wall and thrown block so far
-          if (this.editLog.length && this.net) this.net.send({ t: 'wlog', ops: this.editLog.slice(-400) });
+          if (this.editLog.length && this.net && (!IN_ARENA || this.net.sendsLogTo(ps.id))) this.net.send({ t: 'wlog', ops: this.editLog.slice(-400) });
         }
         r.applyPlayer(ps);
         r.hooks = Array.isArray(ps.ho) ? ps.ho.map(String) : [];
@@ -1516,6 +1580,7 @@ class Game {
           const id = es[0];
           seen.add(id);
           let re = this.remotes.get(id);
+          if (re && re.owner !== ps.id) continue;
           if (!re) { re = new Remote(this, id, 'enemy', 'Grappler', ps.id, es[13]); this.remotes.set(id, re); }
           re.applyEnemy(es);
         }
@@ -1541,9 +1606,62 @@ class Game {
       case 'leave': this.removeOwner(m.id); break;
       case 'orb': this.orbitalRemote(m); break;
       case 'gift': this.social.onGift(m); break;
+      // the start, the hold and the end of a grapple, sent the moment they happen (not only with the next position)
+      case 'hook': { const r = this.remotes.get(m.id); if (!r || r.kind !== 'player') return false; r.hookEvent(m); break; }
+      case 'act': { const r = this.remotes.get(m.id); if (!r || r.kind !== 'player' || m.a !== 'jump') return false; r.jump(); break; }
+      default: return false;
     }
   }
-  sendState() {
+  heldInfo() {
+    const c = this.player.held;
+    return c ? [c.sx, c.sy, c.sz].map((v) => Math.round(v * 100) / 100).concat(c.look, c.color, c.parts ? 1 : 0) : 0;
+  }
+  // tell the others when your hook (or what you carry with the Ground Grabber) changes state
+  syncHook() {
+    if (!this.net || !this.net.ready) return;
+    const p = this.player, h = p.hook, st = p.dead ? 0 : h.state, gr = this.heldInfo();
+    const key = st + (gr ? JSON.stringify(gr) : '');
+    if (key === this.sentHook) return;
+    this.sentHook = key;
+    const r2 = (v) => Math.round(v * 100) / 100;
+    this.net.send({ t: 'hook', id: p.id, st, hk: HOOK_KINDS.indexOf(this.hookKind()), x: r2(h.pos.x), y: r2(h.pos.y), z: r2(h.pos.z), gr });
+  }
+  onJump() { if (this.net && this.net.ready) this.net.send({ t: 'act', id: this.player.id, a: 'jump' }); }
+  // Arena: back to the menu without reloading the page (the room and the save stay connected)
+  leave() {
+    this.persist(true);
+    if (this.net) { this.net.cleanup(); this.net = null; }
+    this.running = false; this.shopOpen = false; this.bagOpen = false; this.nearShop = null;
+    this.input.unlock(); this.input.keys = {};
+    const p = this.player, W = this.world;
+    this.grab.clearHeld(p); p.hook.state = HOOK.IDLE; p.hook2.state = HOOK.IDLE;
+    for (const id of [...this.remotes.keys()]) this.removeRemote(id);
+    for (const e of this.enemies) if (!e.dead) { e.dead = true; e.dispose(); }
+    this.enemies = [];
+    for (const k of ['strikes', 'wells', 'missiles', 'loot', 'zaps', 'mines', 'spawnQueue', 'dots', 'bags', 'decoys', 'timedOps', 'orbitals', 'editLog']) this[k] = [];
+    this.editSeen = new Set(); this.grab.flying = []; this.grab.pv = null;
+    if (this.superBoss.fog0 !== undefined) this.scene.fog.density = this.superBoss.fog0;
+    this.superBoss = new SuperBoss(this);
+    this.social.reset();
+    this.laserMesh = this.zipLine = this.bossBeam = null;
+    W.reset(); this.grass.built.clear();
+    for (const o of [...this.scene.children]) {
+      if (this.baseObjs.has(o)) continue;
+      this.scene.remove(o);
+      o.traverse((q) => { if (q.geometry) q.geometry.dispose(); });
+    }
+    W.preload(SPAWN, 1);
+    p.id = 'me'; p.cd = {}; p.ground = null; p.angelCd = 0; p.gem2Cd = 0; p.warpCd = 0;
+    p.respawn();
+    this.hurtV = this.shakeAmt = this.camDip = this.warpT = 0; this.spawnTimer = 3; this.bossT = undefined;
+    for (const k in this.hookMeshes) this.hookMeshes[k].visible = false;
+    this.hookMesh2.visible = false; this.rope.hide(); this.rope2.hide();
+    for (const k of ['shieldFx', 'parryFx', 'frostFx', 'cloakFx', 'warpFx', 'rageFx', 'runFx', 'scopeFx', 'stunFx']) this.ui.fx(k, false);
+    this.sfx.wind(0); this.sfx.music.stop(); this.sfx.wantMusic = false;
+    this.ui.hurt(0); this.ui.net(''); this.ui.closeShop(); this.social.hide(); this.ui.showPause(false); this.ui.showHud(false); this.ui.showMenu(true);
+  }
+  sendState() { this.net.send(this.stateMsg()); }
+  stateMsg() {
     const p = this.player, h = p.hook;
     const r2 = (v) => Math.round(v * 100) / 100;
     const ps = {
@@ -1551,7 +1669,7 @@ class Game {
       vx: r2(p.vel.x), vy: r2(p.vel.y), vz: r2(p.vel.z), yw: r2(p.yaw), pt: r2(p.pitch),
       hp: Math.round(p.hp), mh: this.stats.health, d: p.dead ? 1 : 0,
       hs: h.state, hx: r2(h.pos.x), hy: r2(h.pos.y), hz: r2(h.pos.z), hk: HOOK_KINDS.indexOf(this.hookKind()),
-      c: this.save.coins, gm: this.save.gems || 0, ho: this.ownedHooks().filter((k) => k !== 'normal'),
+      c: this.save.coins, gm: this.save.gems || 0, ho: this.ownedHooks().filter((k) => k !== 'normal'), gr: this.heldInfo(),
     };
     const es = [];
     for (const e of this.enemies) {
@@ -1559,17 +1677,39 @@ class Game {
       const eh = e.hook;
       es.push([e.id, r2(e.pos.x), r2(e.pos.y), r2(e.pos.z), r2(e.vel.x), r2(e.vel.y), r2(e.vel.z), r2(e.yaw), Math.round(e.hp), eh.state, r2(eh.pos.x), r2(eh.pos.y), r2(eh.pos.z), e.type]);
     }
-    this.net.send({ t: 's', p: ps, e: es });
+    return { t: 's', p: ps, e: es };
   }
 
   // ---------------------------------------------------------- frame
   loop() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const real = this.clock.getDelta(), dt = Math.min(0.05, real);
+    let noDraw = false;
+    if (IN_ARENA) {
+      this.watchSpeed(real);
+      if (this.lite >= 4 && !this.running) {
+        // the view behind the menu: a few pictures a second are enough
+        this.menuT = (this.menuT || 0) - real;
+        if (this.menuT > 0) return;
+        this.menuT = 0.4;
+      } else if (this.lite >= 3 && this.running) {
+        // few pictures a second, but the game itself keeps its normal speed. Drawing is what blocks the page here:
+        // when it answers slowly, pictures get rarer until it keeps up again
+        const t = performance.now();
+        this.drawGap = real > 0.25 ? Math.min(900, (this.drawGap || 60) * 1.5 + 40) : Math.max(60, (this.drawGap || 60) * 0.97);
+        noDraw = t - (this.drawT || 0) < this.drawGap;
+        if (!noDraw) this.drawT = t;
+        for (let left = Math.min(0.2, real) - dt; left > 0.004; left -= 0.05) {
+          const part = Math.min(0.05, left);
+          this.time += part;
+          try { this.step(part, true); } catch (e) { console.error(e); window.__errs.push(String(e && e.stack || e)); }
+        }
+      }
+    }
     this.time += dt;
     this.frame++;
-    try { this.step(dt); } catch (e) { console.error(e); window.__errs.push(String(e && e.stack || e)); }
+    try { this.step(dt, noDraw); } catch (e) { console.error(e); window.__errs.push(String(e && e.stack || e)); }
   }
-  step(dt) {
+  step(dt, noDraw) {
     const p = this.player, cam = this.camera;
     if (this.running) {
       this.input.update(dt);
@@ -1582,6 +1722,7 @@ class Game {
         _v.copy(p.pos); _v.y += 0.15; this.particles.burst(_v, 0xb9a88a, Math.min(16, Math.round(-vy0 * 0.4)), 4, 0.22);
       }
       this.updateLaser(p, dt);
+      this.syncHook();
       if (this.warpT > 0) this.warpT -= dt;
       const edt = this.warpT > 0 ? dt * 0.3 : dt;
       for (const e of this.enemies) e.update(edt);
@@ -1645,6 +1786,7 @@ class Game {
     if (this.running) this.updateHud(dt);
     this.ui.whiteout(Math.min(1, Math.max(0, (-160 - cam.position.y) / 30)));
 
+    if (noDraw) return;
     const r = this.renderer;
     if (this.composer) this.composer.render();
     else { r.clear(); r.render(this.scene, cam); }
@@ -1809,25 +1951,18 @@ class Game {
   }
 }
 
-// installable app (not inside the Claude preview)
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !window.SKY_NO_ONLINE) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
-  let deferred = null;
-  const btn = document.getElementById('installBtn');
-  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.classList.remove('hidden'); });
-  btn.onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice.catch(() => {}); deferred = null; btn.classList.add('hidden'); };
-  addEventListener('appinstalled', () => btn.classList.add('hidden'));
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
-  if (ios) document.getElementById('iosHint').classList.remove('hidden');
-}
+setupInstall();
 
 const game = new Game();
-window.game = game; window.__Enemy = Enemy;
-window.__holesN = () => HOLES.n.value;
-window.Enemy = Enemy;
+if (IN_ARENA) installArenaTest(game);
+else {
+  window.game = game; window.__Enemy = Enemy;
+  window.__holesN = () => HOLES.n.value;
+  window.Enemy = Enemy;
+}
 
 // automated smoke test: open index.html?autotest  (runs ~30 simulated seconds of game logic)
-if (location.search.includes("autotest")) {
+if (typeof __ARENA__ === 'undefined' && location.search.includes("autotest")) {
   const out = document.createElement("pre");
   out.id = "autotest";
   document.body.appendChild(out);
@@ -2968,7 +3103,7 @@ if (location.search.includes("autotest")) {
 }
 
 // visual preview for screenshots: index.html?shot=N
-const shotM = location.search.match(/shot=(\d)/);
+const shotM = typeof __ARENA__ === 'undefined' && location.search.match(/shot=(\d)/);
 if (shotM) {
   setTimeout(() => {
     game.start('solo');
@@ -2988,5 +3123,5 @@ if (shotM) {
 }
 
 // automated multiplayer join: index.html?autojoin=CODE
-const aj = location.search.match(/autojoin=([A-Z0-9]+)/);
+const aj = typeof __ARENA__ === 'undefined' && location.search.match(/autojoin=([A-Z0-9]+)/);
 if (aj) setTimeout(() => game.start('join', aj[1]), 300);

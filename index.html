@@ -6,6 +6,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>Sky Grapple</title>
+  <!-- pages-only: left out of the IU Arena build -->
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#1f63e0" />
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
@@ -23,6 +24,7 @@
       }
     }
   </script>
+  <!-- /pages-only -->
 </head>
 <body>
   <canvas id="c"></canvas>
@@ -79,18 +81,25 @@
       <h1>SKY GRAPPLE</h1>
       <p class="sub">Grapple across endless sky islands. Don't fall.</p>
       <label class="field">Your name <input id="nameInput" maxlength="16" autocomplete="off" /></label>
-      <button id="playSolo" class="primary">▶ Play Solo</button>
+      <!-- arena-only
+      <button id="nameDice">🎲 Another name</button>
+      /arena-only -->
+      <button id="playSolo" class="primary" data-iu-start>▶ Play Solo</button>
       <button id="playPublic">🌐 Online – public lobby</button>
+      <!-- pages-only -->
       <button id="createRoom">➕ Create private room</button>
       <div class="row"><input id="roomInput" placeholder="ROOM CODE" maxlength="6" autocomplete="off" /><button id="joinRoom">Join</button></div>
+      <!-- /pages-only -->
       <label class="field small">Look sensitivity <span class="sensbox"><input type="range" id="sens" min="0.2" max="3" step="0.1" /><b id="sensVal">1.0×</b></span></label>
       <label class="field small check">Invert up/down <input type="checkbox" id="invertY" /></label>
       <label class="field small">Music volume <span class="sensbox"><input type="range" id="musicVol" min="0" max="100" step="5" /><b id="musicVal">50%</b></span></label>
       <label class="field small">Graphics
         <select id="quality"><option value="high">High (PC)</option><option value="low">Low (phone)</option></select>
       </label>
+      <!-- pages-only -->
       <button id="installBtn" class="hidden">📲 Install app</button>
       <div id="iosHint" class="hidden">📲 To install on iPhone: tap <b>Share</b> then <b>Add to Home Screen</b>.</div>
+      <!-- /pages-only -->
       <div id="menuStatus"></div>
       <details>
         <summary>How to play</summary>
@@ -137,6 +146,9 @@
       <label class="field small">Look sensitivity <span class="sensbox"><input type="range" id="sens2" min="0.2" max="3" step="0.1" /><b id="sensVal2">1.0×</b></span></label>
       <label class="field small check">Invert up/down <input type="checkbox" id="invertY2" /></label>
       <label class="field small">Music volume <span class="sensbox"><input type="range" id="musicVol2" min="0" max="100" step="5" /><b id="musicVal2">50%</b></span></label>
+      <!-- arena-only
+      <p id="saveInfo"></p>
+      /arena-only -->
       <button id="resume" class="primary">Resume</button>
       <button id="toMenu">Leave to menu</button>
     </div>

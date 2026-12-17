@@ -207,7 +207,7 @@ export class SuperBoss {
     // the reward weapon: the DOUBLE GEM HOOK
     g.save.hooks = g.save.hooks || {};
     const newHook = !g.save.hooks.doublegem;
-    if (newHook) { g.save.hooks.doublegem = true; g.persist(); g.ui.hookLabel(g.hookKind(), g.ownedHooks().length); }
+    if (newHook) { g.save.hooks.doublegem = true; g.persist(true); g.ui.hookLabel(g.hookKind(), g.ownedHooks().length); }
     g.ui.toast('👑 GEM MASTER DEFEATED! +10 000 🪙  +50 💎');
     g.ui.feed('👑 You beat the GEM MASTER: +10 000 coins, +50 gems', 'me');
     if (newHook) { g.ui.feed('💎 NEW HOOK: the DOUBLE GEM HOOK (Tab to equip it)', 'me'); setTimeout(() => g.ui.toast('💎 You won the DOUBLE GEM HOOK! Tab to equip it'), 2500); }

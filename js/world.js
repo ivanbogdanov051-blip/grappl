@@ -872,6 +872,16 @@ export class World {
     if (!d) { d = { cx, cz, k, islands: genChunk(cx, cz) }; this.data.set(k, d); }
     return d;
   }
+  // back to the untouched world
+  reset() {
+    for (const b of this.built.values()) this.unbuild(b);
+    this.built.clear(); this.data.clear(); this.queue = []; this.lastC = null;
+    for (const b of this.placed) if (b.mesh) b.mesh.geometry.dispose();
+    for (const g of this.placedGrps.values()) if (g.mesh) g.mesh.geometry.dispose();
+    this.holes = []; this.placed = []; this.placedGrps.clear(); this.extra = [];
+    this.holeGroup.clear(); this.placedGroup.clear();
+    HOLES.n.value = 0; this.holeT = 0;
+  }
   spawnTop() { return this.getData(0, 0).islands[0].spawnTop; }
 
   islandsNear(x, z, margin = 2) {

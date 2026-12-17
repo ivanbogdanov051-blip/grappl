@@ -72,6 +72,7 @@ export class Player {
   }
 
   // ---- actions
+  jump() { this.vel.y = 9.5; this.onGround = false; this.game.sfx.jump(); this.game.onJump(); }
   shoot() {
     if (this.dead) return;
     const g = this.game, s = this.stats, h = this.hook;
@@ -659,7 +660,7 @@ export class Player {
         this.vel.x += (wx * maxSp - this.vel.x) * k;
         this.vel.z += (wz * maxSp - this.vel.z) * k;
       }
-      if (!stunned && input.consumeJump()) { this.vel.y = 9.5; this.onGround = false; g.sfx.jump(); }
+      if (!stunned && input.consumeJump()) this.jump();
     } else {
       const air = (this.glideT > 0 ? 34 : this.has('aircontrol') ? 40 : 16) * dt;
       const nvx = this.vel.x + wx * air, nvz = this.vel.z + wz * air;
@@ -673,10 +674,10 @@ export class Player {
       }
       const drag = Math.max(0, 1 - 0.04 * dt);
       this.vel.x *= drag; this.vel.z *= drag;
-      if (this.inWater && input.consumeJump()) this.vel.y = 8;
+      if (this.inWater && input.consumeJump()) { this.vel.y = 8; g.onJump(); }
       else if (!this.inWater && (this.has('skyking') || (!this.dj && this.has('doublejump'))) && input.consumeJump()) {
         this.dj = true; this.vel.y = Math.max(this.vel.y, 0) + 10.5; this.braking = false;
-        g.particles.burst(this.pos, 0xffffff, 14, 5, 0.2); g.sfx.jump();
+        g.particles.burst(this.pos, 0xffffff, 14, 5, 0.2); g.sfx.jump(); g.onJump();
       }
     }
     this.climbT -= dt;

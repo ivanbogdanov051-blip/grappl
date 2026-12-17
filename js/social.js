@@ -128,6 +128,8 @@ export class Social {
     if (this.boardT <= 0) { this.boardT = 0.5; this.updateBoard(players); if (!$('bag').classList.contains('hidden')) this.renderPlayers(); }
   }
 
+  // forget everything about the last game (back to the menu in Arena)
+  reset() { this.beams.clear(); this.track = null; this.richest = null; this.sure = null; this.board.classList.add('hidden'); this.setNav(this.playerNav, null); this.setNav(this.spawnNav, null); }
   players() { return [...this.g.remotes.values()].filter((r) => r.kind === 'player'); }
 
   // richest-player board + a crown over the richest player's name
@@ -285,14 +287,14 @@ export class Social {
   take(kind, n) {
     const g = this.g;
     if (kind === 'coin') g.save.coins -= n; else g.save.gems = (g.save.gems || 0) - n;
-    g.persist();
+    g.persist(true);
   }
   dropHook(key) {
     const g = this.g, H = HOOK_DEF[key];
     if (!H || H.reward || !g.save.hooks[key]) return;
     if (g.hookKind() === key) g.equipHook('normal', true);
     delete g.save.hooks[key];
-    g.persist();
+    g.persist(true);
     g.ui.hookLabel(g.hookKind(), g.ownedHooks().length);
     g.ui.toast(`🗑️ Dropped the ${H.name}. Buy it again at any HOOK SHOP`);
     this.render();
@@ -304,7 +306,7 @@ export class Social {
     if ((r.hooks || []).includes(key)) { g.ui.toast(`${r.name} already has the ${H.name}`); return; }
     if (g.hookKind() === key) g.equipHook('normal', true);
     delete g.save.hooks[key];
-    g.persist();
+    g.persist(true);
     g.ui.hookLabel(g.hookKind(), g.ownedHooks().length);
     g.net.send({ t: 'gift', to: toId, from: g.player.id, fn: g.name, tn: r.name, k: 'hook', h: key });
     (r.hooks = r.hooks || []).push(key);
@@ -322,7 +324,7 @@ export class Social {
       if (m.to === g.player.id) {
         if (g.save.hooks[H.key]) { g.ui.feed(`🎁 ${from} sent you the ${H.name}, but you already have it`, 'me'); return; }
         g.save.hooks[H.key] = true;
-        g.persist();
+        g.persist(true);
         g.ui.hookLabel(g.hookKind(), g.ownedHooks().length);
         g.ui.toast(`🎁 ${from} gave you the ${H.icon} ${H.name}! ${g.ui.touch ? 'The 🪝 button' : 'Tab'} switches to it`);
         g.ui.feed(`🎁 ${from} gave you the ${H.icon} ${H.name}`, 'me');

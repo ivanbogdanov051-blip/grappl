@@ -256,3 +256,17 @@ body.touch #rareAbilities { top: 162px; transform: none; max-height: calc(100vh 
 body.touch .ab { width: 40px; height: 40px; border-radius: 10px; }
 body.touch .ab .ai { font-size: 18px; line-height: 36px; }
 body.touch #abilities { width: 220px; gap: 4px; }
+
+/* IU Arena: aiming without a captured mouse (the cursor is hidden and the whole screen aims) */
+body.freelook canvas#c { cursor: none; }
+body.freelook #abilities, body.freelook #rareAbilities, body.freelook #netInfo { pointer-events: none; }
+#saveInfo { margin: 0; font-size: 13px; opacity: 0.8; }
+#saveInfo:empty { display: none; }
+/* narrow portrait phones: long messages wrap instead of running off both sides */
+@media (max-width: 600px) { #toast, #hookState { white-space: normal; width: 92vw; text-align: center; } #toast { font-size: 16px; } }
+/* ... and the arrows move below the health bar and the player list */
+@media (max-width: 600px) and (orientation: portrait) {
+  #hpBar { width: 150px; }
+  #topCenter { top: 162px; width: 76vw; }
+  #topCenter .arrows { justify-content: center; flex-wrap: wrap; }
+}

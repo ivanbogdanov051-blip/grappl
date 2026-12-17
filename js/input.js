@@ -1,5 +1,6 @@
 // Keyboard + mouse (pointer lock) and touch (joystick, drag-look, buttons)
 import { ABILITIES, abilityCode } from './upgrades.js';
+import { IN_ARENA } from './platform.js';
 const KEYMAP = {};
 for (const A of ABILITIES) KEYMAP[abilityCode(A)] = A.key;
 export class Input {
@@ -9,11 +10,16 @@ export class Input {
     this.mx = 0; this.my = 0; this.run = false; this.stickMag = 0;
     this.jumpT = 0; this.runToggle = false; this.locked = false;
     this.stick = { x: 0, y: 0 };
+    // Arena runs the game in a frame where the mouse may not be capturable. Then `free` is on: the mouse still aims,
+    // and holding it near an edge keeps turning
+    this.free = false; this.denied = false; this.ex = 0; this.ey = 0; this.skipMove = false;
 
     addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.target && e.target.tagName === 'SELECT') return;
       this.keys[e.code] = true;
       if (!game.running) return;
+      if (IN_ARENA && e.code === 'Escape' && !e.repeat && !this.locked) { e.preventDefault(); if (game.shopOpen) game.closeShop(); else if (game.ui.paused()) game.resume(); else game.pause(); return; }
       if (e.code === 'Space') { this.jumpT = 0.15; e.preventDefault(); }
       if (e.code === 'KeyQ') game.cancelHook();
       if (e.code === 'KeyE') game.interact();
@@ -28,23 +34,27 @@ export class Input {
     addEventListener('blur', () => { this.keys = {}; });
 
     canvas.addEventListener('click', () => {
-      if (!this.touch && game.running && !game.shopOpen && !this.locked) this.lock();
+      if (!this.touch && game.running && !game.shopOpen && !this.locked && !this.free) this.lock();
     });
     canvas.addEventListener('mousedown', (e) => {
-      if (!this.locked || !game.running) return;
+      if (!this.aiming || !game.running) return;
       if (e.button === 0) game.shootHook();
       else if (e.button === 2) game.shootHook2(); // DOUBLE GEM HOOK: hook 2 (any other hook: cancel)
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     let wheelT = 0;
     addEventListener('wheel', (e) => {
-      if (!this.locked || !game.running) return;
+      if (!this.aiming || !game.running) return;
       const now = performance.now();
       if (now - wheelT < 250 || Math.abs(e.deltaY) < 4) return;
       wheelT = now; game.cycleHook();
     }, { passive: true });
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (!this.aiming) return;
+      if (this.free) {
+        this.ex = (e.clientX / innerWidth) * 2 - 1; this.ey = (e.clientY / innerHeight) * 2 - 1;
+        if (this.skipMove) { this.skipMove = false; return; } // coming back into the frame is not a turn
+      }
       let dx = e.movementX, dy = e.movementY;
       // some browsers report a huge bogus jump right after locking: ignore it
       if (Math.abs(dx) > 400 || Math.abs(dy) > 400) return;
@@ -53,16 +63,30 @@ export class Input {
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) this.setFree(false);
       game.onLockChange(this.locked);
     });
-    document.addEventListener('pointerlockerror', () => { this.locked = false; game.onLockError(); });
+    document.addEventListener('pointerlockerror', () => { this.locked = false; if (IN_ARENA) this.denied = true; else game.onLockError(); });
+    document.documentElement.addEventListener('mouseleave', () => { this.ex = this.ey = 0; this.skipMove = true; });
     if (isTouch) this.setupTouch();
   }
 
+  get aiming() { return this.locked || this.free; }
+  setFree(on) { this.free = on; this.ex = this.ey = 0; document.body.classList.toggle('freelook', on); }
+  // let go of the mouse (shop, pause, menu)
+  unlock() {
+    if (this.free) this.setFree(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
   lock() {
+    if (IN_ARENA) {
+      if (this.touch) return;
+      if (!this.locked) this.setFree(true); // playable at once; a real capture takes over if the site allows it
+      if (this.denied) return;
+    }
     try {
       const p = this.canvas.requestPointerLock();
-      if (p && p.catch) p.catch(() => {});
+      if (p && p.catch) p.catch(() => { if (IN_ARENA) this.denied = true; });
     } catch (e) { /* ignore */ }
   }
 
@@ -156,7 +180,7 @@ export class Input {
   update(dt) {
     this.jumpT -= dt;
     const k = this.keys;
-    const active = this.game.running && !this.game.shopOpen && (this.touch || this.locked);
+    const active = this.game.running && !this.game.shopOpen && (this.touch || this.aiming);
     if (!active) { this.mx = 0; this.my = 0; this.run = false; return; }
     if (this.touch) {
       this.mx = this.stick.x; this.my = this.stick.y; this.run = this.runToggle;
@@ -165,6 +189,11 @@ export class Input {
       this.my = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       this.run = !!(k.ShiftLeft || k.ShiftRight);
       this.stickMag = 0;
+      if (this.free) {
+        const push = (v, from) => Math.sign(v) * Math.min(1, Math.max(0, (Math.abs(v) - from) / (0.96 - from)));
+        const tx = push(this.ex, 0.72), ty = push(this.ey, 0.8);
+        if (tx || ty) this.game.look(tx * 2.8 * dt, ty * 1.5 * dt * (this.game.save.invertY ? -1 : 1));
+      }
     }
   }
   consumeJump() {

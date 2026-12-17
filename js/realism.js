@@ -211,7 +211,9 @@ export class Grass {
     mat.customProgramCacheKey = () => 'grass-holes';
     this.mat = mat;
   }
+  off() { this.hidden = true; for (const m of this.built.values()) { this.scene.remove(m); m.dispose(); } this.built.clear(); }
   update(focus, dt) {
+    if (this.hidden) return;
     this.uTime.value += dt;
     const C = 240;
     const cx = Math.round(focus.x / C), cz = Math.round(focus.z / C);

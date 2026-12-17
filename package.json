@@ -1,0 +1,15 @@
+{
+  "name": "sky-grapple",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Sky Grapple: GitHub Pages sources + IU Arena build",
+  "scripts": {
+    "build:arena": "node tools/build-arena.mjs",
+    "test": "npm run build:arena && node qa/iu-smoke.cjs && node qa/arena.cjs && node qa/pages.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "three": "0.160.0"
+  }
+}

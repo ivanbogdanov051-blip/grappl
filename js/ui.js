@@ -1,3 +1,4 @@
+import { IN_ARENA, onlineAvailable, makeName, store, reload } from './platform.js';
 import { UPGRADES, COSTS, MAX_LEVEL, ABILITIES, abilityKey, PASSIVES, HOOKS, HOOK_DEF } from './upgrades.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,7 +43,7 @@ export class UI {
       el.oninput = () => {
         game.save.sens = Math.round(parseFloat(el.value) * 10) / 10;
         this.syncSens();
-        game.persist();
+        game.persistSettings();
       };
     }
     for (const id of ['musicVol', 'musicVol2']) {
@@ -52,18 +53,27 @@ export class UI {
         game.sfx.music.setVolume(game.save.musicVol);
         for (const o of ['musicVol', 'musicVol2']) $(o).value = e.target.value;
         for (const o of ['musicVal', 'musicVal2']) $(o).textContent = e.target.value + '%';
-        game.persist();
+        game.persistSettings();
       };
     }
     for (const o of ['musicVal', 'musicVal2']) $(o).textContent = Math.round((game.save.musicVol ?? 0.5) * 100) + '%';
     for (const id of ['invertY', 'invertY2']) {
       $(id).checked = !!game.save.invertY;
-      $(id).onchange = (e) => { game.save.invertY = e.target.checked; this.syncSens(); game.persist(); };
+      $(id).onchange = (e) => { game.save.invertY = e.target.checked; this.syncSens(); game.persistSettings(); };
     }
     this.syncSens();
-    $('quality').onchange = (e) => { game.save.quality = e.target.value; game.persist(); location.reload(); };
+    $('quality').onchange = (e) => { game.save.quality = e.target.value; game.persistSettings(); if (reload) reload(); else this.menuStatus('Graphics change the next time you open the game'); };
     $('playSolo').onclick = () => game.start('solo');
     $('playPublic').onclick = () => game.start('public');
+    if (IN_ARENA) this.setupArena(); // rooms by code are only on the GitHub Pages version
+    else this.setupRooms();
+    $('shopClose').onclick = () => game.closeShop();
+    $('resume').onclick = () => game.resume();
+    $('toMenu').onclick = () => (reload ? reload() : game.leave());
+    $('netInfo').onclick = () => game.copyInvite();
+  }
+  setupRooms() {
+    const game = this.g;
     $('createRoom').onclick = () => game.start('create');
     $('joinRoom').onclick = () => {
       const code = $('roomInput').value.trim().toUpperCase();
@@ -78,10 +88,18 @@ export class UI {
     }
     const qs = new URLSearchParams(location.search).get('room');
     if (qs) $('roomInput').value = qs.toUpperCase();
-    $('shopClose').onclick = () => game.closeShop();
-    $('resume').onclick = () => game.resume();
-    $('toMenu').onclick = () => location.reload();
-    $('netInfo').onclick = () => game.copyInvite();
+  }
+  setupArena() {
+    const game = this.g, name = $('nameInput');
+    $('playPublic').textContent = '🌐 Online – up to 8 players';
+    $('playPublic').classList.toggle('hidden', !onlineAvailable());
+    name.value = game.save.name = makeName(game.save.name); name.readOnly = true;
+    $('nameDice').onclick = () => { name.value = game.save.name = makeName(); game.persistSettings(); };
+    // saving: shown in the pause window, and right away if something is wrong
+    const show = () => { $('saveInfo').textContent = !onlineAvailable() ? '' : store.locked ? '⚠️ Your saved progress could not be opened. Nothing is overwritten.' : store.failed ? '⚠️ Progress could not be saved' : store.pending ? 'Saving…' : '✓ Progress saved'; };
+    store.onChange = () => { show(); if (store.failed && !this.warned) { this.warned = true; this.toast('⚠️ Progress could not be saved'); } };
+    show();
+    if (store.locked) this.menuStatus($('saveInfo').textContent);
   }
   syncSens() {
     const v = this.g.sens();
@@ -96,6 +114,7 @@ export class UI {
     $('hud').classList.toggle('hidden', !v);
     $('touch').classList.toggle('hidden', !(v && this.touch));
   }
+  paused() { return !$('pause').classList.contains('hidden'); }
   showPause(v) {
     $('pause').classList.toggle('hidden', !v);
     if (v && this.g.input && this.g.input.resetTouch) this.g.input.resetTouch();
@@ -266,7 +285,7 @@ export class UI {
       if (this.barCount() >= this.maxBar()) { this.toast(`Bar is full (${this.maxBar()}): take one off first`); return; }
       delete s.hidden[key];
     } else s.hidden[key] = true;
-    this.g.persist(); this.renderShop(); this.renderAbilities();
+    this.g.persistSettings(); this.renderShop(); this.renderAbilities();
   }
   fx(id, on) { const el = $(id); if (el) el.style.opacity = on ? 1 : 0; }
   renderAbilities() {
@@ -427,7 +446,7 @@ export class UI {
       const b = document.createElement('button');
       b.textContent = max ? 'MAX' : `🪙 ${cost}`;
       b.disabled = max || g.save.coins < cost;
-      b.onclick = () => g.buy(u.key);
+      b.onclick = () => g.buy(u.key, lv);
       row.appendChild(b);
       list.appendChild(row);
     }

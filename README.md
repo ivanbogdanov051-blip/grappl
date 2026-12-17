@@ -12,6 +12,12 @@ The game is a set of ES modules, so double-clicking `index.html` does **not** wo
 
 **To play with friends anywhere:** upload the folder (`index.html`, `style.css`, `js/`) to any static host: GitHub Pages, Netlify Drop, itch.io (HTML game) or Cloudflare Pages. Then share the link. Three.js and PeerJS load from a CDN, so you need an internet connection.
 
+## IU Arena version
+
+`npm install`, then `npm run build:arena` writes `arena/index.html`: the whole game in one file, with Three.js 0.160.0 built in and no network access. Rebuild it and commit it together with every change to the game. `js/platform.js` is the GitHub Pages side (PeerJS, localStorage, installable app); the build swaps it for `js/platform-iu.js` (rooms and saves through `IUArena`). Pages saves are never copied into Arena.
+
+`npm test` rebuilds it and runs `qa/iu-smoke.cjs` (the check supplied by Arena), `qa/arena.cjs` (two players, lost connection, repeated and fake messages, saves, phone and desktop) and `qa/pages.cjs` (this GitHub Pages version; add `--online` for a real PeerJS room or `--autotest` for the long test). The Arena checks use a local stand-in, not the real site. Playwright needs `npx playwright install chromium` once.
+
 ## Install it as an app
 
 Open the GitHub Pages link in Chrome or Edge (PC or Android) and press **📲 Install app** in the menu, or use the browser's install icon or menu. On iPhone, open it in Safari and tap **Share → Add to Home Screen**. The app gets its own icon, opens fullscreen, and solo mode also works offline.
